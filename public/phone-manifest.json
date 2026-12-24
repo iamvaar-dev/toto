@@ -1,0 +1,16 @@
+{
+  "name": "TRAIL Cam — body tracker",
+  "short_name": "TRAIL Cam",
+  "description": "The tracker side of TRAIL: your phone camera becomes the game controller. Squat, jump, dodge, punch.",
+  "start_url": "phone.html",
+  "scope": ".",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#0a0f14",
+  "theme_color": "#0a0f14",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

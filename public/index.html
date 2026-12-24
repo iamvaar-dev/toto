@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#04080c">
+<title>TRAIL — body-tracked TV fitness game</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root { --bg:#04080c; --panel:#111a22; --ink:#e8f4ff; --dim:#7a93a8; --acc:#37f0a2; --acc2:#19c8ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); min-height:100vh; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:18px; padding:24px;
+    font:14px/1.6 ui-monospace,Menlo,monospace; text-align:center; }
+  h1 { font-size:clamp(26px,6vw,44px); letter-spacing:14px; color:var(--acc); text-indent:14px; }
+  .sub { color:var(--dim); font-size:12px; letter-spacing:2px; }
+  .cards { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  .card { background:var(--panel); border:1px solid #1d2b38; border-radius:14px; padding:22px 26px; min-width:230px; text-decoration:none; color:var(--ink); }
+  .card b { display:block; font-size:18px; letter-spacing:2px; margin-bottom:6px; }
+  .card small { color:var(--dim); font-size:11px; }
+  .card.tv b { color:var(--acc2); } .card.ph b { color:var(--acc); }
+  .card:hover { border-color:#37f0a2; }
+  .row { display:flex; align-items:center; gap:16px; }
+  #tvQR { background:#fff; padding:8px; border-radius:10px; }
+  .note { max-width:560px; color:var(--dim); font-size:11px; line-height:1.8; }
+  .note b { color:var(--ink); }
+  .fallback a { color:var(--acc2); }
+</style>
+</head>
+<body>
+  <h1>TRAIL</h1>
+  <div class="sub">BODY-TRACKED TV FITNESS GAME · NO SERVER AT RUNTIME</div>
+
+  <div class="row">
+    <canvas id="tvQR"></canvas>
+    <div style="text-align:left">
+      <div class="sub" style="margin-bottom:6px">SCAN WITH THE TV PHONE →</div>
+      <div class="note" id="tvUrl"></div>
+    </div>
+  </div>
+
+  <div class="cards">
+    <a class="card tv" href="tv.html"><b>▶ TV MODE</b><small>dumb receiver · just plays</small></a>
+    <a class="card ph" href="phone.html"><b>⌾ TRACKER MODE</b><small>camera + pose model</small></a>
+  </div>
+
+  <div class="note">
+    <b>How it works:</b> TV shows a 4-letter room code + QR → players scan it once
+    (or type the code) on their phones → everyone appears in the lobby →
+    90-second round → podium. Direct phone→TV WebRTC over your WiFi; the badge
+    shows <b>LAN DIRECT ✓</b> when both are on the same network. Calories count
+    squats, jumps, steps and punches.
+    <br><br>
+    <span class="fallback">Debug hooks: <a href="tv.html?loop=1&amp;round=15">tv loop</a> +
+    two tabs of <a href="phone.html?loop=1&amp;fakepose=1">phone loop+fakepose</a> ·
+    offline QR mode: <a href="tv.html?qr=1">tv</a> + <a href="phone.html?qr=1">phone</a> ·
+    legacy relay: <a href="tv.html?relay=1">tv</a> + <a href="phone.html?relay=1">phone</a></span>
+  </div>
+
+<script src="vendor/qrcode.js"></script>
+<script src="shared.js"></script>
+<script>
+  const url = location.origin + '/tv.html';
+  document.getElementById('tvUrl').textContent = url;
+  renderQR(document.getElementById('tvQR'), url, Math.min(180, innerWidth * 0.4));
+</script>
+</body>
+</html>

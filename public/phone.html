@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0a0f14">
+<title>TRAIL — body tracker</title>
+<link rel="manifest" href="phone-manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root { --bg:#0a0f14; --panel:#111a22; --ink:#e8f4ff; --dim:#7a93a8; --acc:#37f0a2; --acc2:#19c8ff; --bad:#ff5470; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--bg); color:var(--ink);
+    font:15px/1.45 ui-monospace,Menlo,Consolas,monospace; overflow:hidden; overscroll-behavior:none; }
+  body { display:flex; flex-direction:column; padding:10px; gap:8px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .pill { background:var(--panel); border:1px solid #1d2b38; border-radius:999px; padding:6px 12px;
+    font-size:12px; color:var(--dim); white-space:nowrap; }
+  .pill b { color:var(--ink); font-weight:600; }
+  .pill.ok b { color:var(--acc); } .pill.bad b { color:var(--bad); }
+  h1 { font-size:15px; letter-spacing:3px; font-weight:700; }
+  h1 span { color:var(--acc); }
+
+  .card { background:var(--panel); border:1px solid #1d2b38; border-radius:14px; padding:26px 18px; text-align:center; }
+  .card p { color:var(--dim); font-size:12px; margin:14px 0 6px; }
+  .btn { display:block; width:100%; padding:15px; margin-top:12px;
+    font:700 15px/1 inherit; letter-spacing:2px; text-transform:uppercase; color:#04110a;
+    background:var(--acc); border:0; border-radius:12px; cursor:pointer; }
+  .btn:disabled { background:#22323e; color:#5c7386; cursor:default; }
+  .btn.small { width:auto; display:inline-block; padding:10px 16px; font-size:12px; margin:0; }
+  .btn.ghost { background:transparent; color:var(--dim); border:1px solid #24384a; }
+
+  #scanView video, #stage video { display:block; }
+  #scanView { position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
+  #scanView video { width:min(92vw, 70vh); border-radius:12px; }
+  #scanView .hint { color:var(--dim); font-size:12px; text-align:center; padding:0 20px; }
+
+  #answerView { position:fixed; inset:0; z-index:60; background:#fff; color:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:14px; }
+  #answerView h2 { font-size:15px; letter-spacing:2px; }
+  #answerView .sub { font-size:11px; color:#444; text-align:center; max-width:340px; }
+  #answerView details { margin-top:10px; width:min(92vw,420px); text-align:left; }
+  #answerView textarea { width:100%; height:70px; font:10px/1.3 monospace; border:1px solid #bbb; border-radius:6px; padding:6px; margin-top:6px; }
+
+  #stage { position:relative; border-radius:14px; overflow:hidden; background:#04080c;
+    border:1px solid #1d2b38; aspect-ratio:4/3; max-height:38vh; margin:0 auto; width:100%; max-width:420px; }
+  #video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+    transform:scaleX(-1); filter:saturate(.7) brightness(.85); }
+  #skel { position:absolute; inset:0; width:100%; height:100%; }
+  #bigmsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font:700 22px/1.2 inherit; text-align:center; color:var(--acc); text-shadow:0 2px 18px #000;
+    background:rgba(4,8,12,.45); padding:14px; pointer-events:none; white-space:pre; }
+  .hidden { display:none !important; }
+
+  .bars { display:grid; grid-template-columns:60px 1fr 34px; gap:6px 8px; align-items:center; width:100%; max-width:420px; margin:0 auto; }
+  .bars .lab { font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .track { height:8px; background:#0d151d; border-radius:99px; overflow:hidden; border:1px solid #16222d; }
+  .fill { height:100%; width:100%; background:var(--acc2); transform-origin:0 50%; transform:scaleX(0); }
+  .bars .num { font-size:10px; color:var(--dim); text-align:right; }
+
+  #stats { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; width:100%; }
+  .stat { background:var(--panel); border:1px solid #1d2b38; border-radius:10px; padding:8px 4px; text-align:center; }
+  .stat .v { font-size:17px; font-weight:700; color:var(--acc); }
+  .stat .k { font-size:9px; color:var(--dim); letter-spacing:1px; margin-top:2px; }
+  #controls { display:flex; gap:8px; }
+  #controls .btn { flex:1; margin:0; }
+  .logline { font-size:10px; color:var(--dim); text-align:center; min-height:14px; }
+  #summary h2 { color:var(--acc); font-size:16px; letter-spacing:2px; margin-bottom:10px; }
+  #summary .big { font-size:26px; color:var(--ink); font-weight:700; }
+  #summary .sub { color:var(--dim); font-size:11px; margin-top:4px; white-space:pre-line; }
+</style>
+</head>
+<body>
+
+  <div class="row">
+    <h1>TRAIL<span>·CAM</span></h1>
+    <div class="row" style="margin-left:auto; gap:6px;">
+      <div class="pill" id="linkPill">LINK <b id="linkTxt">off</b></div>
+      <div class="pill" id="latPill">NET <b id="latTxt">—</b></div>
+    </div>
+  </div>
+
+  <!-- 1. linking -->
+  <div class="card" id="joinCard">
+    <p id="joinTitle">ENTER THE CODE SHOWN ON YOUR TV</p>
+    <input id="nameInput" maxlength="12" autocomplete="off" placeholder="YOUR NAME" style="text-align:center; font-size:16px; letter-spacing:2px; padding:10px; border-radius:8px; border:1px solid #24384a; background:#0a121a; color:var(--ink); width:200px; margin-bottom:4px;">
+    <input id="codeInput" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" style="text-align:center; font-size:26px; letter-spacing:8px; padding:10px; border-radius:8px; border:1px solid #24384a; background:#0a121a; color:var(--ink); width:150px;">
+    <button class="btn" id="joinBtn">JOIN</button>
+    <button class="btn ghost" id="scanBtn">…OR SCAN THE TV'S CODE</button>
+    <p id="joinMsg">The TV shows a 4-letter code — type it or scan it.</p>
+  </div>
+
+  <!-- 2. answer QR shown to TV -->
+  <div id="answerView" class="hidden">
+    <h2>SHOW THIS TO THE TV CAMERA</h2>
+    <canvas id="answerQR"></canvas>
+    <div class="sub" id="answerSub">Hold steady until the TV connects…</div>
+    <details><summary>TV has no camera? type this code there</summary><textarea id="answerText" readonly></textarea></details>
+    <button class="btn ghost" id="answerDone" style="color:#333; border-color:#999; width:auto; padding:8px 18px;">DONE</button>
+  </div>
+
+  <!-- 3. session summary -->
+  <div class="card hidden" id="summary">
+    <h2>SESSION COMPLETE</h2>
+    <div class="big" id="sumKcal">0 kcal</div>
+    <div class="sub" id="sumDetail">—</div>
+    <button class="btn small" style="margin-top:14px" id="againBtn">PLAY AGAIN</button>
+  </div>
+
+  <!-- 4. tracker -->
+  <div id="gameUI" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+    <div id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="skel"></canvas>
+      <div id="bigmsg" class="hidden"></div>
+    </div>
+    <div class="bars">
+      <div class="lab">POSE</div><div class="track"><div class="fill" id="fillPose"></div></div><div class="num" id="numPose">0%</div>
+      <div class="lab">SQUAT</div><div class="track"><div class="fill" id="fillSq" style="background:var(--acc)"></div></div><div class="num" id="numSq">0</div>
+      <div class="lab">LEAN</div><div class="track"><div class="fill" id="fillX"></div></div><div class="num" id="numX">0</div>
+    </div>
+    <div id="stats">
+      <div class="stat"><div class="v" id="stSq">0</div><div class="k">SQUAT</div></div>
+      <div class="stat"><div class="v" id="stJp">0</div><div class="k">JUMP</div></div>
+      <div class="stat"><div class="v" id="stSt">0</div><div class="k">STEP</div></div>
+      <div class="stat"><div class="v" id="stPc">0</div><div class="k">PUNCH</div></div>
+      <div class="stat"><div class="v" id="stKcal">0</div><div class="k">KCAL</div></div>
+      <div class="stat"><div class="v" id="stFps">0</div><div class="k">FPS</div></div>
+    </div>
+    <div id="controls">
+      <button class="btn" id="startBtn">START</button>
+      <button class="btn ghost" id="recalBtn">RE-CAL</button>
+      <button class="btn ghost" id="stopBtn" style="color:var(--bad); border-color:#3a2430;">STOP</button>
+    </div>
+    <div class="logline" id="log">—</div>
+    <div class="logline" id="roundLine" style="color:var(--acc2)">&nbsp;</div>
+  </div>
+
+  <!-- scan camera view -->
+  <div id="scanView" class="hidden">
+    <video id="scanVideo" playsinline muted autoplay></video>
+    <div class="hint" id="scanHint">align the TV's QR inside the frame</div>
+    <button class="btn ghost" id="scanCancel" style="width:auto; padding:10px 22px; color:var(--dim); border-color:#24384a;">CANCEL</button>
+  </div>
+
+<script src="vendor/jsQR.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="shared.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const qs = (name) => new URLSearchParams(location.search).get(name);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+const MODE = { relay: !!qs('relay'), autolink: !!qs('autolink'), fake: !!qs('fakepose') };
+
+// ---------------------------------------------------------------- state
+const S = {
+  link: null, connected: false, joined: false,
+  name: localStorage.getItem('trail.name') || ('P' + Math.floor(Math.random() * 90 + 10)),
+  detector: null, video: null, loop: false, running: false,
+  calib: null,
+  punches: 0, steps: 0, punchLock: 0, stepState: [0, 0],
+  dy: 0, x: 0, pose: 0,
+  fps: 0, lastSend: 0, fakeT: 0,
+  hands: [[0.5, 0.5], [0.5, 0.5]],
+};
+
+function setLink(txt, cls) { $('linkTxt').textContent = txt; $('linkPill').className = 'pill ' + (cls || ''); }
+function bigmsg(txt) { const el = $('bigmsg'); el.textContent = txt || ''; el.classList.toggle('hidden', !txt); }
+function log(txt) { $('log').textContent = txt || ''; }
+function send(o) { if (S.link) S.link.send(o); }
+
+// ---------------------------------------------------------------- link
+function initLink() {
+  let link;
+  if (qs('loop')) {                                     // dev: BroadcastChannel transport
+    link = new BCLink();
+  } else if (MODE.relay) {                              // optional Node relay
+    link = new WSLink('phone');
+    $('scanBtn').classList.add('hidden');
+    $('joinTitle').textContent = 'ENTER THE TV CODE (OR LEAVE EMPTY)';
+    $('joinBtn').onclick = () => { link.code = $('codeInput').value.trim().toUpperCase(); link._hello(); };
+  } else if (qs('qr') || MODE.autolink) {               // fully-offline QR handshake
+    link = new QRLink();
+    link.role = 'phone';
+    if (MODE.autolink) link.autolink();
+    $('scanBtn').onclick = () => scanTV(link);
+    $('codeInput').classList.add('hidden');
+    $('joinBtn').classList.add('hidden');
+    $('joinTitle').textContent = 'SCAN THE TV\u2019S QR CODE';
+  } else {                                              // default: PIN pairing
+    link = new PeerLink('phone');
+    $('joinBtn').onclick = () => {
+      const pin = $('codeInput').value.trim().toUpperCase();
+      if (/^[A-Z2-9]{4}$/.test(pin)) { setLink('joining…'); link.join(pin); }
+      else $('joinMsg').textContent = 'Enter the 4-letter code on the TV screen.';
+    };
+    $('scanBtn').onclick = () => scanTV(link);
+    if (/^#trail:[A-Z2-9]{4}$/i.test(location.hash)) link.join(location.hash.slice(7).toUpperCase());
+  }
+  S.link = link;
+  link.onStatus((st) => {
+    if (st === 'connected') {
+      S.connected = true; setLink('tv linked', 'ok');
+      $('answerView').classList.add('hidden');
+      joinTV();
+      enterTracker();
+      // keep re-registering until the TV confirms with a lobby/hud
+      if (!S._joinRetry) S._joinRetry = setInterval(() => {
+        if (S.joinedConfirmed) { clearInterval(S._joinRetry); S._joinRetry = null; }
+        else send({ t: 'join', name: S.name });
+      }, 1500);
+    } else if (st === 'disconnected') {
+      S.connected = false; S.joined = false; S.joinedConfirmed = false; S.running = false; setLink('lost', 'bad');
+      bigmsg('LINK LOST');
+      $('joinCard').classList.remove('hidden'); $('gameUI').classList.add('hidden');
+      $('joinMsg').textContent = 'TV link lost — enter its code again.';
+    } else if (st === 'pairfail') {
+      setLink('bad code', 'bad');
+      $('joinMsg').textContent = 'Code not found — check the TV screen.';
+    } else if (st === 'netfail') {
+      setLink('offline', 'bad');
+      $('joinMsg').textContent = 'No internet — ask the TV for QR handshake mode.';
+    } else setLink('waiting');
+  });
+  link.onMessage(onMsg);
+}
+function onMsg(m) {
+  switch (m.t) {
+    case 'hud': S.joinedConfirmed = true; paintHud(m); break;
+    case 'over': S.joinedConfirmed = true; showSummary(m); break;
+    case 'lobby':
+      S.joinedConfirmed = true;
+      if (!S.running) bigmsg('IN LOBBY\n' + (m.players || []).map((p) => p.name).join(' · ') + '\nWAITING FOR TV…');
+      break;
+    case 'full': $('joinMsg').textContent = 'Room is full (max 8 players).'; setLink('room full', 'bad'); break;
+    case 'countdown': bigmsg(m.v > 0 ? String(m.v) : 'GO!'); if (m.v === 0) setTimeout(() => bigmsg(''), 900); break;
+    case 'started': S.running = true; startLoop(); break;
+    case 'stopped': S.running = false; break;
+    case 'pong': send({ t: 'lat', v: Math.max(0, (performance.now() - m.ts) / 2) }); break;
+  }
+}
+function joinTV() {
+  if (S.joined || !S.connected) return;
+  S.joined = true;
+  S.name = ($('nameInput').value || '').trim().slice(0, 12) || S.name;
+  try { localStorage.setItem('trail.name', S.name); } catch {}
+  send({ t: 'join', name: S.name });
+}
+
+// scan TV's offer QR with the rear camera
+async function scanTV(link) {
+  $('scanView').classList.remove('hidden');
+  $('scanHint').textContent = 'align the TV\u2019s QR inside the frame';
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  } catch (err) {
+    $('scanView').classList.add('hidden');
+    $('joinMsg').textContent = 'Camera blocked — allow camera access for this page (needs https or localhost).';
+    return;
+  }
+  const v = $('scanVideo'); v.srcObject = stream; await v.play();
+  let stopped = false;
+  $('scanCancel').onclick = () => { stopped = true; };
+  await new Promise((resolve) => {
+    const sc = new Scanner(v);
+    sc.start(async (codeText) => {
+      if (stopped) { sc.stop(); resolve(); return; }
+      const txt = String(codeText).trim();
+      if (/^trail:[A-Z2-9]{4}$/i.test(txt)) {                    // TV's PIN QR — one scan, done
+        sc.stop(); resolve();
+        const pin = txt.slice(6).toUpperCase();
+        $('scanHint').textContent = 'joining ' + pin + '…';
+        stream.getTracks().forEach((t) => t.stop());
+        $('scanView').classList.add('hidden');
+        if (link.join) { setLink('joining…'); link.join(pin); }
+        else $('joinMsg').textContent = 'Enter the code manually: ' + pin;
+        return;
+      }
+      try { await decodeCode(txt); } catch { return; }           // not ours — keep scanning
+      sc.stop();
+      $('scanHint').textContent = 'got it — building link…';
+      const answerCode = await link.answerOffer(txt);
+      stream.getTracks().forEach((t) => t.stop());              // free the camera
+      await showAnswer(answerCode);
+      resolve();
+    });
+  });
+  stream.getTracks().forEach((t) => t.stop());
+  $('scanView').classList.add('hidden');
+}
+
+async function showAnswer(answerCode) {
+  $('answerView').classList.remove('hidden');
+  renderQR($('answerQR'), answerCode, Math.min(window.innerWidth * 0.86, 340));
+  $('answerText').value = answerCode;
+  $('answerDone').onclick = () => $('answerView').classList.add('hidden');
+}
+
+// ---------------------------------------------------------------- tracker
+async function enterTracker() {
+  if (!$('gameUI').classList.contains('hidden')) return;   // already in
+  $('joinCard').classList.add('hidden');
+  $('summary').classList.add('hidden');
+  $('gameUI').classList.remove('hidden');
+  if (MODE.fake) { startLoop(); return; }                  // synthetic stream, no camera
+  if (S.video && S.video.srcObject) { startLoop(); return; } // camera already live (relink)
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
+      audio: false,
+    });
+    const v = $('video'); v.srcObject = stream; S.video = v;
+    await v.play();
+    await waitVideo(v);
+    log('camera on · loading pose model…');
+    if (!S.detector) {
+      await tf.setBackend('webgl'); await tf.ready();
+      S.detector = await poseDetection.createDetector(
+        poseDetection.SupportedModels.MoveNet,
+        { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
+          modelUrl: 'models/movenet-lightning/model.json', enableSmoothing: true });
+      await S.detector.estimatePoses(v);   // shader warm-up
+    }
+    log('model ready · stand ~2 m back, full body in frame');
+    requestWakeLock();
+    if (!S.calib) bigmsg('PRESS START\nTHEN STAND STILL');
+    startLoop();
+  } catch (err) {
+    console.error(err);
+    log('setup failed: ' + (err && err.message || err));
+    bigmsg(err && err.name === 'NotAllowedError' ? 'CAMERA PERMISSION\nDENIED' : 'SETUP FAILED');
+  }
+}
+function waitVideo(v) { return new Promise(r => { if (v.videoWidth) return r(); v.onloadedmetadata = () => r(); }); }
+
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      await navigator.wakeLock.request('screen');
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {});
+      });
+    }
+  } catch {}
+}
+
+// ---------------------------------------------------------------- pose → signals
+const KP = { LS:'left_shoulder', RS:'right_shoulder', LH:'left_hip', RH:'right_hip',
+             LW:'left_wrist', RW:'right_wrist', LA:'left_ankle', RA:'right_ankle' };
+
+function derive(pose) {
+  let dy = 0, x = 0, present = 0;
+  if (pose) {
+    const g = (n) => pose.keypoints.find(k => k.name === n);
+    const ls = g(KP.LS), rs = g(KP.RS), lh = g(KP.LH), rh = g(KP.RH), lw = g(KP.LW), rw = g(KP.RW),
+          la = g(KP.LA), ra = g(KP.RA);
+    const conf = ((ls && ls.score) || 0) + ((rs && rs.score) || 0) + ((lh && lh.score) || 0) + ((rh && rh.score) || 0);
+    present = conf / 4 > 0.30 ? 1 : 0;
+    if (present) {
+      const shX = (ls.x + rs.x) / 2, hipY = (lh.y + rh.y) / 2;
+      const torso = Math.max(30, Math.hypot(shX - (lh.x + rh.x) / 2, ((ls.y + rs.y) / 2) - hipY));
+      if (S.calib) {
+        dy = (hipY - S.calib.hipY) / S.calib.torso;      // + squat · − jump
+        x  = (S.calib.shX - shX) / S.calib.torso;        // + user's right
+      }
+      const now = performance.now();
+      if (now > S.punchLock) {
+        const reachL = ls && lw ? Math.hypot(lw.x - ls.x, lw.y - ls.y) / torso : 0;
+        const reachR = rs && rw ? Math.hypot(rw.x - rs.x, rw.y - rs.y) / torso : 0;
+        const hand = reachL > 1.12 ? [lw, 0] : reachR > 1.12 ? [rw, 1] : null;
+        if (hand) { S.punches++; S.punchLock = now + 380; }
+      }
+      const vw = S.video.videoWidth || 320;
+      if (lw) S.hands[0] = [1 - lw.x / vw, lw.y / (S.video.videoHeight || 240)];
+      if (rw) S.hands[1] = [1 - rw.x / vw, rw.y / (S.video.videoHeight || 240)];
+      if (S.calib) {
+        for (const [f, i] of [[la, 0], [ra, 1]]) {
+          if (!f) continue;
+          const raise = (S.calib.ankY[i] - f.y) / S.calib.torso;
+          if (S.stepState[i] === 0 && raise > 0.20) { S.stepState[i] = 1; S.steps++; }
+          else if (S.stepState[i] === 1 && raise < 0.06) S.stepState[i] = 0;
+        }
+      }
+      const a = 0.45;
+      S.dy = S.dy * (1 - a) + dy * a;
+      S.x  = S.x  * (1 - a) + x  * a;
+    } else { S.dy *= 0.8; S.x *= 0.8; }
+  }
+  S.pose = present;
+}
+
+function drawSkel(pose) {
+  const c = $('skel'), ctx = c.getContext('2d');
+  const W = c.width = c.clientWidth * 2, H = c.height = c.clientHeight * 2;
+  ctx.clearRect(0, 0, W, H);
+  if (!pose) return;
+  const vw = S.video.videoWidth || 320, vh = S.video.videoHeight || 240;
+  const scale = Math.max(W / vw, H / vh);
+  const ox = (W - vw * scale) / 2, oy = (H - vh * scale) / 2;
+  const P = {};
+  for (const k of pose.keypoints) {
+    if (k.score < 0.3) continue;
+    P[k.name] = { x: W - (k.x * scale + ox), y: k.y * scale + oy };
+  }
+  const bones = [['left_shoulder','right_shoulder'],['left_shoulder','left_hip'],['right_shoulder','right_hip'],
+    ['left_hip','right_hip'],['left_shoulder','left_elbow'],['left_elbow','left_wrist'],
+    ['right_shoulder','right_elbow'],['right_elbow','right_wrist'],['left_hip','left_knee'],
+    ['left_knee','left_ankle'],['right_hip','right_knee'],['right_knee','right_ankle']];
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(55,240,162,.9)';
+  for (const [a, b] of bones) if (P[a] && P[b]) { ctx.beginPath(); ctx.moveTo(P[a].x, P[a].y); ctx.lineTo(P[b].x, P[b].y); ctx.stroke(); }
+  ctx.fillStyle = '#19c8ff';
+  for (const k in P) { ctx.beginPath(); ctx.arc(P[k].x, P[k].y, 3, 0, 7); ctx.fill(); }
+}
+
+// ---------------------------------------------------------------- loops
+function startLoop() { if (!S.loop) { S.loop = true; MODE.fake ? fakeLoop() : inferLoop(); } }
+async function inferLoop() {
+  while (S.loop) {
+    if (!S.detector || !S.video || S.video.readyState < 2 || document.hidden) { await sleep(120); continue; }
+    const t0 = performance.now();
+    let poses = [];
+    try { poses = await S.detector.estimatePoses(S.video); } catch { await sleep(250); continue; }
+    const dt = performance.now() - t0;
+    S.fps = S.fps * 0.9 + (1000 / Math.max(dt, 1)) * 0.1;
+    derive(poses[0]);
+    drawSkel(poses[0]);
+    paintBars();
+    sendPose(dt);
+  }
+}
+async function fakeLoop() {
+  log('fake pose stream running');
+  S.calib = { hipY: 100, shX: 160, torso: 120, ankY: [200, 200] };
+  await sleep(1200);
+  send({ t: 'ready' });
+  await sleep(2600);
+  let last = performance.now();
+  while (S.loop) {
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+    S.fakeT += dt;
+    const t = S.fakeT;
+    const cyc = Math.sin(t * 1.5);                       // squat cycles
+    S.dy = Math.max(0, cyc) * 0.62 - (cyc < -0.75 ? 0.38 : 0);
+    S.x = Math.sin(t * 0.4) * 0.55;
+    S.pose = 1;
+    S.steps += (Math.floor(t * 3) - Math.floor((t - dt) * 3)) > 0 ? 1 : 0;
+    if (Math.floor(t / 2.4) !== Math.floor((t - dt) / 2.4)) { S.punches++; S.hands[0] = [0.5, 0.30]; }
+    sendPose(dt * 1000);
+    await sleep(33);
+  }
+}
+function sendPose(dtMs) {
+  const now = performance.now();
+  if (!(S.pose || now - S.lastSend > 400)) return;
+  S.lastSend = now;
+  send({ t: 'p', p: S.pose, d: +S.dy.toFixed(3), x: +S.x.toFixed(3),
+         hl: S.hands[0].map(v => +v.toFixed(3)), hr: S.hands[1].map(v => +v.toFixed(3)),
+         pc: S.punches, sc: S.steps, f: Math.round(S.fps) });
+  if (S.connected && now > (S.pingDue || 0)) { S.pingDue = now + 2000; send({ t: 'ping', ts: now }); }
+}
+
+// ---------------------------------------------------------------- calibration
+function calibrate() {
+  return new Promise((resolve) => {
+    const need = 40; let got = 0;
+    const acc = { hipY: 0, shX: 0, ankY: [0, 0], torso: 0, ankOk: [0, 0] };
+    bigmsg('CALIBRATING…\nSTAND STILL, FACE PHONE');
+    const tick = async () => {
+      if (MODE.fake) { bigmsg('CALIBRATED ✓'); setTimeout(() => bigmsg(''), 700); return resolve(); }
+      if (!S.pose || !S.detector) { setTimeout(tick, 150); return; }
+      let poses; try { poses = await S.detector.estimatePoses(S.video); } catch { setTimeout(tick, 150); return; }
+      const kp = {}; for (const k of poses[0].keypoints) kp[k.name] = k;
+      if ((kp.left_shoulder && kp.left_shoulder.score || 0) < 0.4) { setTimeout(tick, 150); return; }
+      const shX = (kp.left_shoulder.x + kp.right_shoulder.x) / 2;
+      const hipX = (kp.left_hip.x + kp.right_hip.x) / 2;
+      const hipY = (kp.left_hip.y + kp.right_hip.y) / 2;
+      const shY = (kp.left_shoulder.y + kp.right_shoulder.y) / 2;
+      const torso = Math.max(30, Math.hypot(shX - hipX, shY - hipY));
+      acc.hipY += hipY; acc.shX += shX; acc.torso += torso; got++;
+      for (const [n, i] of [['left_ankle', 0], ['right_ankle', 1]])
+        if (kp[n] && kp[n].score > 0.3) { acc.ankY[i] += kp[n].y; acc.ankOk[i]++; }
+      if (got < need) { setTimeout(tick, 18); return; }
+      S.calib = {
+        hipY: acc.hipY / got, shX: acc.shX / got, torso: acc.torso / got,
+        ankY: [acc.ankY[0] / (acc.ankOk[0] || 1), acc.ankY[1] / (acc.ankOk[1] || 1)],
+      };
+      S.punches = 0; S.steps = 0;
+      bigmsg('CALIBRATED ✓');
+      setTimeout(() => bigmsg(''), 700);
+      resolve();
+    };
+    setTimeout(tick, 250);
+  });
+}
+
+// ---------------------------------------------------------------- controls
+$('startBtn').onclick = async () => {
+  if (!S.connected) { log('link the TV first…'); return; }
+  if (!S.detector && !MODE.fake) { log('waiting for camera + model…'); return; }
+  await calibrate();
+  send({ t: 'ready' });
+  log('calibrated — waiting for TV…');
+};
+$('recalBtn').onclick = async () => { if (S.detector || MODE.fake) { await calibrate(); log('re-calibrated'); } };
+$('stopBtn').onclick = () => { S.running = false; send({ t: 'stop' }); };
+$('againBtn').onclick = () => { $('summary').classList.add('hidden'); $('gameUI').classList.remove('hidden'); send({ t: 'ready' }); };
+
+// ---------------------------------------------------------------- paint
+function paintBars() {
+  $('fillPose').style.transform = `scaleX(${S.pose ? 1 : 0})`;
+  $('fillSq').style.transform = `scaleX(${Math.min(1, Math.max(0, S.dy / 0.7))})`;
+  const cx = Math.min(1, Math.max(0, 0.5 + S.x * 0.8));
+  $('fillX').style.transform = `scaleX(${cx})`;
+  $('fillX').style.background = Math.abs(S.x) > 0.25 ? 'var(--acc)' : 'var(--acc2)';
+  $('numSq').textContent = S.dy.toFixed(2);
+  $('numX').textContent = S.x.toFixed(2);
+}
+function paintHud(m) {
+  if (typeof m.lat === 'number') $('latTxt').textContent = Math.round(m.lat) + ' ms';
+  const you = m.you || {};
+  $('stSq').textContent = you.reps?.sq ?? 0;
+  $('stJp').textContent = you.reps?.jp ?? 0;
+  $('stSt').textContent = you.reps?.st ?? 0;
+  $('stPc').textContent = you.reps?.pc ?? 0;
+  $('stKcal').textContent = Math.round(you.kcal ?? 0);
+  if (you.timeLeft != null) {
+    $('roundLine').textContent = `ROUND ${you.timeLeft}s` + (you.n > 1 ? `  ·  RANK ${you.rank}/${you.n}` : '');
+  }
+}
+function showSummary(m) {
+  $('gameUI').classList.add('hidden'); $('summary').classList.remove('hidden');
+  const you = m.you || {};
+  $('sumKcal').textContent = Math.round(you.kcal ?? m.kcal ?? 0) + ' kcal';
+  const lines = [];
+  if (you.rank) lines.push(`RANK ${you.rank}${m.podium ? ' of ' + Math.max(m.podium.length, you.rank) : ''} · ${you.score || 0} pts · ${you.time || 0}s`);
+  if (you.reps) lines.push(`${you.reps.sq} squats · ${you.reps.jp} jumps · ${you.reps.st} steps · ${you.reps.pc} punches`);
+  if (m.podium && m.podium.length > 1) lines.push('— PODIUM —', ...(m.podium || []).map((p, i) => `${['🥇','🥈','🥉'][i] || (i+1)+'.'} ${p.name} · ${p.kcal} kcal · ${p.score}`));
+  $('sumDetail').textContent = lines.join('\n');
+}
+setInterval(() => { $('stFps').textContent = Math.round(S.fps); }, 500);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { S.dy = 0; S.x = 0; S.pose = 0; } });
+
+// ---------------------------------------------------------------- go
+$('nameInput').value = S.name;
+if (window.isSecureContext === false) {
+  $('joinMsg').textContent = '⚠ no camera on insecure origins — open this page via https or localhost.';
+}
+initLink();
+</script>
+</body>
+</html>

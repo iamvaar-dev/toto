@@ -1,0 +1,16 @@
+{
+  "name": "TRAIL TV — run for your life",
+  "short_name": "TRAIL TV",
+  "description": "The TV side of TRAIL: a dumb receiver that plays the body-tracked neon trail game.",
+  "start_url": "tv.html",
+  "scope": ".",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#04080c",
+  "theme_color": "#04080c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
