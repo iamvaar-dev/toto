@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#04080c">
 <title>TRAIL — body-tracked TV fitness game</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
 <style>
   :root { --bg:#04080c; --panel:#111a22; --ink:#e8f4ff; --dim:#7a93a8; --acc:#37f0a2; --acc2:#19c8ff; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -34,7 +35,7 @@
   <div class="row">
     <canvas id="tvQR"></canvas>
     <div style="text-align:left">
-      <div class="sub" style="margin-bottom:6px">SCAN WITH THE TV PHONE →</div>
+      <div class="sub" style="margin-bottom:6px">SCAN ON THE TV PHONE →</div>
       <div class="note" id="tvUrl"></div>
     </div>
   </div>
@@ -45,24 +46,28 @@
   </div>
 
   <div class="note">
-    <b>How it works:</b> TV shows a 4-letter room code + QR → players scan it once
-    (or type the code) on their phones → everyone appears in the lobby →
-    90-second round → podium. Direct phone→TV WebRTC over your WiFi; the badge
-    shows <b>LAN DIRECT ✓</b> when both are on the same network. Calories count
-    squats, jumps, steps and punches.
+    <b>How it works:</b> TV shows a 4-letter room code + QR → open the tracker on your phone and
+    scan the QR once (it opens with the code filled in) or type the code → wait for
+    <b>READY</b> → press <b>START</b> → everyone ready → 3-2-1-GO. Direct phone→TV WebRTC
+    over your WiFi; the TV badge shows <b>LAN DIRECT ✓</b> when both are on the same network.
+    Calories count squats, jumps, steps and punches.
     <br><br>
-    <span class="fallback">Debug hooks: <a href="tv.html?loop=1&amp;round=15">tv loop</a> +
-    two tabs of <a href="phone.html?loop=1&amp;fakepose=1">phone loop+fakepose</a> ·
-    offline QR mode: <a href="tv.html?qr=1">tv</a> + <a href="phone.html?qr=1">phone</a> ·
-    legacy relay: <a href="tv.html?relay=1">tv</a> + <a href="phone.html?relay=1">phone</a></span>
+    <span class="fallback">Test hooks (no camera needed): <a href="tv.html?loop=1&amp;round=12">tv loop 12s</a> +
+    <a href="phone.html?loop=1&amp;fakepose=1">phone loop+fakepose</a> (open in extra tabs for party) ·
+    long session: <a href="tv.html?loop=1&amp;mode=party&amp;round=0">endless party</a> ·
+    <a href="tv.html?loop=1&amp;mode=solo&amp;hearts=99&amp;dev=1">solo 99 hearts + dev bar</a> ·
+    party with 1 phone: <a href="tv.html?loop=1&amp;mode=party&amp;round=30&amp;dev=1">30s party + dev bar</a> ·
+    prod test hooks: append <b>?mode=party&amp;round=0&amp;dev=1</b> to tv.html ·
+    setup failure surface: <a href="phone.html?loop=1&amp;nocam=1">phone loop+nocam</a></span>
   </div>
 
 <script src="vendor/qrcode.js"></script>
 <script src="shared.js"></script>
 <script>
-  const url = location.origin + '/tv.html';
-  document.getElementById('tvUrl').textContent = url;
-  renderQR(document.getElementById('tvQR'), url, Math.min(180, innerWidth * 0.4));
+  const tvUrl = new URL('tv.html', location.href).href;
+  document.getElementById('tvUrl').textContent = tvUrl;
+  renderQR(document.getElementById('tvQR'), tvUrl, Math.min(180, innerWidth * 0.4));
+  registerSW();
 </script>
 </body>
 </html>

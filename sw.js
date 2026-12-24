@@ -1,13 +1,13 @@
 /* TRAIL service worker — after the first load, everything runs offline.
  * Strategy:
- *   documents (html)  → network-first (code updates always land), cache fallback offline
- *   heavy assets      → cache-first (model + libs never re-download)               */
+ *   documents + our code → network-first (updates always land), cache fallback offline
+ *   heavy assets         → cache-first (model + vendored libs never re-download)   */
 'use strict';
 
-const VERSION = 'trail-v6';
+const VERSION = 'trail-v8';
 const IMMUTABLE = /^\/(?:vendor|models|icons)\//;   // pinned libs + model — cache forever
 const ASSETS = [
-  './', 'index.html', 'tv.html', 'phone.html', 'shared.js',
+  './', 'index.html', 'tv.html', 'phone.html', 'shared.js', 'render.js', 'game.js',
   'manifest.json', 'tv-manifest.json', 'phone-manifest.json',
   'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/peerjs.min.js',
   'vendor/pose-detection.min.js', 'models/movenet-lightning/model.json',
@@ -36,7 +36,6 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   const path = new URL(req.url).pathname;
-  const isDoc = req.mode === 'navigate' || req.destination === 'document' || /\.html(?:$|\?)/.test(req.url);
 
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
@@ -59,7 +58,7 @@ self.addEventListener('fetch', (e) => {
       if (res && res.ok) cache.put(req, res.clone());
       return res;
     } catch {
-      const hit = await cache.match(req, { ignoreSearch: isDoc });
+      const hit = await cache.match(req, { ignoreSearch: true });
       if (hit) return hit;
       return new Response('offline', { status: 503 });
     }

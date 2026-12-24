@@ -3,922 +3,392 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#04080c">
-<title>TRAIL — run for your life</title>
+<meta name="theme-color" content="#04060f">
+<title>TRAIL TV — run for your life</title>
 <link rel="manifest" href="tv-manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <style>
-  html,body { margin:0; height:100%; background:#04080c; overflow:hidden; overscroll-behavior:none; }
+  :root {
+    --ink:#f2f8ff; --dim:#93a8c8; --faint:#5f7395;
+    --green:#37f0a2; --cyan:#22d3ee; --amber:#ffb020; --pink:#ff5d7a;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#04060f; overflow:hidden; overscroll-behavior:none;
+    font-family:"Avenir Next","Segoe UI","Helvetica Neue",Roboto,Arial,sans-serif; color:var(--ink); }
   #game { position:fixed; inset:0; width:100vw; height:100vh; display:block; touch-action:none; }
-  .sysbtns { position:fixed; top:10px; right:12px; z-index:30; display:flex; gap:8px; }
-  .sbtn { background:rgba(17,26,34,.8); border:1px solid #1d2b38; color:#7a93a8; border-radius:8px;
-    font:12px/1 ui-monospace,monospace; padding:7px 11px; cursor:pointer; }
-  #linkCard { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center;
-    justify-content:center; gap:12px; background:rgba(4,8,12,.92); color:#e8f4ff;
-    font:14px/1.5 ui-monospace,Menlo,monospace; padding:16px; text-align:center; overflow:auto; }
-  #linkCard h1 { font-size:clamp(22px,4vw,40px); letter-spacing:10px; color:#37f0a2; }
-  #linkCard .step { color:#7a93a8; font-size:12px; letter-spacing:1px; }
-  #pinBox { display:flex; flex-direction:column; align-items:center; gap:10px; }
-  #pinCode { font:700 clamp(48px,9vw,88px)/1 ui-monospace,monospace; letter-spacing:.25em; text-indent:.25em;
-    color:#37f0a2; text-shadow:0 0 22px rgba(55,240,162,.45); }
-  #qrPin { background:#fff; padding:8px; border-radius:10px; }
-  #lobbyList { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:min(90vw,700px); }
-  .plChip { border:1px solid #24384a; background:#0d151d; border-radius:999px; padding:7px 14px;
-    font-size:13px; color:#e8f4ff; }
-  .plChip b { font-weight:700; }
-  #netBadge { font-size:12px; letter-spacing:1px; color:#7a93a8; }
-  #netBadge b { color:#37f0a2; }
-  #offlineBox { display:flex; flex-direction:column; align-items:center; gap:12px; }
-  #qrC { background:#fff; padding:10px; border-radius:12px; }
-  #scanBox { position:relative; width:min(34vw,260px); aspect-ratio:4/3; border-radius:10px; overflow:hidden;
-    background:#0a121a; border:1px solid #24384a; }
-  #scanBox video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
-  #scanBox .tag { position:absolute; left:0; right:0; bottom:0; font-size:10px; color:#7a93a8; background:rgba(4,8,12,.7); padding:3px; }
-  #typeRow { display:flex; gap:6px; max-width:min(90vw,720px); }
-  #answerInput { flex:1; font:12px/1.3 monospace; padding:10px; border-radius:8px; border:1px solid #24384a;
-    background:#0a121a; color:#e8f4ff; min-width:0; }
+
+  /* ---------- lobby overlay ---------- */
+  #linkCard { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
+    padding:clamp(12px,3vw,32px); overflow:auto;
+    background:
+      radial-gradient(900px 520px at 50% 108%, rgba(255,93,122,.22), rgba(255,93,122,0) 68%),
+      radial-gradient(700px 420px at 12% -8%, rgba(34,211,238,.16), rgba(34,211,238,0) 70%),
+      radial-gradient(700px 420px at 92% 0%, rgba(192,132,252,.14), rgba(192,132,252,0) 70%),
+      linear-gradient(180deg, rgba(4,6,15,.88), rgba(6,9,24,.92)); }
+  .lobby-shell { width:min(1080px, 94vw); display:flex; flex-direction:column; gap:clamp(12px,2.2vw,22px); }
+  .brand-row { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .mark { width:44px; height:44px; border-radius:13px; display:grid; place-items:center;
+    background:linear-gradient(135deg, var(--cyan), var(--green)); box-shadow:0 8px 30px rgba(34,211,238,.35); }
+  .mark svg { width:26px; height:26px; display:block; }
+  .wordmark { font-weight:800; font-size:clamp(22px,3.4vw,34px); letter-spacing:.26em; line-height:1; }
+  .tagline { margin-top:5px; font-size:clamp(10px,1.15vw,12px); letter-spacing:.22em; color:var(--dim); font-weight:700; }
+  .pills { display:flex; gap:8px; flex-wrap:wrap; }
+  .pill { font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.10em; padding:8px 12px;
+    border-radius:999px; border:1px solid rgba(255,255,255,.12); background:rgba(8,14,26,.62); color:var(--dim); white-space:nowrap; }
+  .pill.on { color:#04130d; background:var(--green); border-color:transparent; }
+  .pill.cyan { color:#04131a; background:var(--cyan); border-color:transparent; }
+
+  .lobby-body { display:grid; grid-template-columns:minmax(220px,300px) 1fr; gap:clamp(12px,2vw,22px); align-items:stretch; }
+  .card { background:rgba(8,14,26,.72); border:1px solid rgba(255,255,255,.10); border-radius:24px;
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    box-shadow:0 24px 70px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06); }
+  .qr-card { padding:clamp(14px,2vw,22px); display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .eyebrow { font:800 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.20em; color:var(--dim); }
+  .qr-frame { background:#fff; padding:8px; border-radius:16px; box-shadow:0 0 0 4px rgba(55,240,162,.16), 0 12px 34px rgba(0,0,0,.4); line-height:0; }
+  #qrPin { display:block; }
+  #qrUrl { font:500 10px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--faint); text-align:center; word-break:break-all; max-width:100%; }
+  .qr-cap { font-size:12px; color:var(--dim); text-align:center; line-height:1.45; }
+  .qr-cap b { color:var(--ink); }
+
+  .main-card { padding:clamp(16px,2.4vw,28px); display:flex; flex-direction:column; gap:clamp(10px,1.6vw,18px); min-width:0; }
+  .pin-row { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .pin-block { min-width:0; }
+  #pinCode { margin-top:8px; font:800 clamp(46px,8.4vw,92px)/.95 ui-monospace,SFMono-Regular,Menlo,monospace;
+    letter-spacing:.16em; text-indent:.05em; color:var(--green);
+    text-shadow:0 0 34px rgba(55,240,162,.38); }
+  .how { max-width:280px; font-size:12.5px; line-height:1.55; color:var(--dim); }
+  .how b { color:var(--ink); }
+  .how .n { display:inline-grid; place-items:center; width:18px; height:18px; margin-right:6px; border-radius:50%;
+    background:rgba(255,255,255,.09); color:var(--ink); font:800 10px/1 ui-monospace,Menlo,monospace; }
+  .how div + div { margin-top:5px; }
+
+  .roster-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  #lobbyList { display:flex; flex-wrap:wrap; gap:8px; min-height:38px; align-items:center; }
+  .empty-roster { font-size:12.5px; color:var(--faint); padding:8px 2px; }
+  .plChip { display:inline-flex; align-items:center; gap:8px; padding:8px 13px 8px 9px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.12); background:rgba(12,20,36,.86); font-size:13.5px; font-weight:700; color:var(--ink);
+    animation:chipIn .22s ease-out; }
+  .plChip .dot { width:10px; height:10px; border-radius:50%; flex:none; box-shadow:0 0 10px currentColor; }
+  .plChip small { font:700 10px/1 ui-monospace,Menlo,monospace; letter-spacing:.06em; color:var(--dim); margin-left:2px; }
+  .plChip.ready { border-color:rgba(55,240,162,.42); }
+  .plChip.ready small { color:var(--green); }
+  .plChip.off { opacity:.48; }
+  .plChip.off .dot { box-shadow:none; }
+  @keyframes chipIn { from { transform:scale(.9); opacity:0; } to { transform:none; opacity:1; } }
+
+  #lobbyHint { font-size:clamp(12px,1.25vw,14px); font-weight:700; letter-spacing:.04em; line-height:1.45;
+    padding:11px 14px; border-radius:14px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.04); color:var(--dim); }
+  #lobbyHint.ok { color:#9ff5d0; border-color:rgba(55,240,162,.30); background:rgba(55,240,162,.08); }
+  #lobbyHint.warn { color:#ffd0a0; border-color:rgba(255,176,32,.34); background:rgba(255,176,32,.09); }
+  #lobbyHint.info { color:#bfe9ff; border-color:rgba(34,211,238,.24); background:rgba(34,211,238,.07); }
+  #netBadge { font:700 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.10em; color:var(--dim); min-height:15px; }
+  #linkState { font-size:12px; color:var(--amber); min-height:0; }
+  #linkState:empty { display:none; }
+
+  /* ---------- system + dev bars ---------- */
+  .sysbtns { position:fixed; right:10px; bottom:10px; z-index:30; display:flex; gap:6px; opacity:.55; transition:opacity .15s; }
+  .sysbtns:hover, .sysbtns:focus-within { opacity:1; }
+  .sbtn { background:rgba(8,14,26,.72); border:1px solid rgba(255,255,255,.14); color:var(--dim); border-radius:9px;
+    font:700 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.08em; padding:8px 10px; cursor:pointer; }
+  .sbtn:hover { color:var(--ink); border-color:rgba(255,255,255,.28); }
+
+  #devBar { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); z-index:28;
+    display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;
+    max-width:calc(100vw - 160px); padding:7px 9px; border-radius:16px;
+    background:rgba(4,8,16,.82); border:1px solid rgba(255,255,255,.12);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  #devBar .tag { font:800 9.5px/1 ui-monospace,Menlo,monospace; letter-spacing:.16em; color:var(--amber); padding:0 4px 0 3px; }
+  .dbtn { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); color:var(--ink);
+    border-radius:9px; padding:7px 9px; font:700 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+    letter-spacing:.05em; cursor:pointer; white-space:nowrap; }
+  .dbtn:hover { background:rgba(255,255,255,.12); }
+  .dbtn.go { background:rgba(55,240,162,.16); border-color:rgba(55,240,162,.45); color:#9ff5d0; }
+  .dbtn.stop { background:rgba(255,93,122,.14); border-color:rgba(255,93,122,.4); color:#ffb3c1; }
+  .dbtn.on { background:var(--amber); border-color:transparent; color:#1d1300; }
+  #devInfo { font:600 9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--faint); padding:0 4px; white-space:nowrap; }
+
   .hidden { display:none !important; }
+
+  @media (max-width:720px) {
+    .lobby-body { grid-template-columns:1fr; }
+    .qr-card { flex-direction:row; text-align:left; padding:12px 14px; gap:14px; }
+    .qr-card .qr-text { display:flex; flex-direction:column; gap:6px; min-width:0; }
+    .qr-cap { text-align:left; }
+    #qrUrl { text-align:left; }
+    .qr-frame { flex:none; }
+    #qrPin { width:112px !important; height:112px !important; }
+    #qrFrame { padding:6px; }
+    .how { max-width:none; }
+    .pin-row { align-items:flex-start; }
+    #devBar { max-width:calc(100vw - 20px); bottom:46px; }
+    .sysbtns { bottom:8px; }
+  }
+  @media (max-height:520px) {
+    .lobby-shell { gap:10px; }
+    .qr-card { padding:12px; gap:8px; }
+    .main-card { padding:14px 18px; gap:9px; }
+    #pinCode { font-size:clamp(38px,7vw,64px); }
+    .pin-row .how { display:none; }
+    .qr-cap { display:none; }
+  }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 
 <div class="sysbtns">
-  <button class="sbtn" id="fsBtn">⛶ FULL</button>
-  <button class="sbtn" id="muteBtn">♪ ON</button>
+  <button class="sbtn" id="muteBtn" title="Sound">♪ ON</button>
+  <button class="sbtn" id="fsBtn" title="Fullscreen">⛶ FULL</button>
 </div>
 
 <div id="linkCard">
-  <h1>TRAIL</h1>
-  <div id="pinBox">
-    <div class="step" id="pinTitle">ENTER THIS CODE ON THE TRACKER PHONE</div>
-    <div id="pinCode">····</div>
-    <canvas id="qrPin"></canvas>
-    <div id="lobbyList"></div>
-    <div id="netBadge"></div>
-    <div class="step" id="lobbyHint">PRESS ENTER OR TAP START ON A PHONE TO BEGIN</div>
-  </div>
-  <div id="linkState"></div>
-  <button class="sbtn" id="offlineBtn">NO INTERNET? QR HANDSHAKE MODE</button>
-  <div id="offlineBox" class="hidden">
-    <div class="step" id="linkStep1">OFFLINE · SCAN THIS WITH THE TRACKER PHONE</div>
-    <canvas id="qrC"></canvas>
-    <div class="step">THEN SHOW THE PHONE'S ANSWER TO THIS CAMERA — OR PASTE IT BELOW</div>
-    <div id="scanBox"><video id="scanVideo" playsinline muted autoplay></video><div class="tag" id="scanTag">waiting for answer…</div></div>
-    <div id="typeRow">
-      <input id="answerInput" placeholder="…or type/paste the answer code here">
-      <button class="sbtn" id="answerGo" style="font-size:13px">OK</button>
+  <div class="lobby-shell">
+    <div class="brand-row">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#04131a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 17 L10 7"/><path d="M10 17 L15 7"/>
+          </svg>
+        </div>
+        <div>
+          <div class="wordmark">TRAIL</div>
+          <div class="tagline">RUN FOR YOUR LIFE · PARTY WORKOUT</div>
+        </div>
+      </div>
+      <div class="pills">
+        <span class="pill cyan" id="modePill">PARTY</span>
+        <span class="pill" id="lenPill">90s</span>
+        <span class="pill on" id="netPill">TV READY</span>
+      </div>
     </div>
-  </div>
-  <div class="hidden" id="relayBox">
-    <div class="step">RELAY MODE — join with this code on the phone</div>
-    <div id="linkCode" style="font:700 54px/1 ui-monospace; letter-spacing:16px; color:#37f0a2;"></div>
+
+    <div class="lobby-body">
+      <div class="card qr-card">
+        <div class="qr-frame" id="qrFrame"><canvas id="qrPin"></canvas></div>
+        <div class="qr-text">
+          <div class="eyebrow">SCAN WITH THE TRACKER PHONE</div>
+          <div class="qr-cap">Point your <b>phone camera</b> at the code — it opens <b>TRAIL Cam</b> and joins this room automatically.</div>
+          <div id="qrUrl"></div>
+        </div>
+      </div>
+
+      <div class="card main-card">
+        <div class="pin-row">
+          <div class="pin-block">
+            <div class="eyebrow">ROOM CODE — TYPE IT IN TRAIL CAM</div>
+            <div id="pinCode">····</div>
+          </div>
+          <div class="how">
+            <div><span class="n">1</span>Keep this screen on <b>the TV</b>.</div>
+            <div><span class="n">2</span><b>Scan the QR</b> with the workout phone, or enter the room code.</div>
+            <div><span class="n">3</span>Stand <b>~2 m back</b>, full body in frame, then press <b>START</b> on the phone.</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="roster-head">
+            <div class="eyebrow">PLAYERS <span id="rosterCount">0 / 8</span></div>
+          </div>
+          <div id="lobbyList"></div>
+        </div>
+
+        <div id="lobbyHint" class="info">STARTING ROOM…</div>
+        <div id="netBadge"></div>
+        <div id="linkState"></div>
+      </div>
+    </div>
   </div>
 </div>
 
+<div id="devBar" class="hidden">
+  <span class="tag">DEV</span>
+  <button class="dbtn go" data-act="start">START NOW</button>
+  <button class="dbtn" data-act="skip">SKIP COUNT</button>
+  <button class="dbtn stop" data-act="end">END ROUND</button>
+  <button class="dbtn" data-act="add30">+30s</button>
+  <button class="dbtn" data-act="heal">HEAL</button>
+  <button class="dbtn" data-act="inv" id="invBtn">INVINCIBLE</button>
+  <button class="dbtn" data-act="spawn">SPAWN</button>
+  <button class="dbtn" data-act="lobby">LOBBY</button>
+  <span id="devInfo"></span>
+</div>
+
 <script src="vendor/qrcode.js"></script>
-<script src="vendor/jsQR.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="shared.js"></script>
+<script src="render.js"></script>
+<script src="game.js"></script>
 <script>
-'use strict';
-/* ====================================================== TRAIL TV · party ==
- * The stage: lobby (room code + QR) → shared neon trail, N players, each with
- * their own runner, score and kcal → 90s round → podium. Dumb receiver: it
- * only draws; every phone runs its own pose model.                        */
-const qs = (n) => new URLSearchParams(location.search).get(n);
-const MODE = { relay: !!qs('relay'), autolink: !!qs('autolink') };
-const KC = { sq: 0.32, jp: 0.30, st: 0.07, pc: 0.08 };
-const ROUND_LEN = Number(qs('round')) || 90;      // seconds; ?round=15 for tests
-const MAX_PLAYERS = 8;
-const COLORS = ['#37f0a2', '#19c8ff', '#ffd447', '#ff5470', '#c17fff', '#ff8c42', '#5cf2e0', '#f45ce0'];
+(function () {
+  'use strict';
+  const qs = (n) => new URLSearchParams(location.search).get(n);
+  const $ = (id) => document.getElementById(id);
+  const cvs = $('game');
 
-// ---------------------------------------------------------------- canvas
-const cvs = document.getElementById('game');
-const ctx = cvs.getContext('2d');
-let W = 0, H = 0, DPR = 1;
-function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
-  W = cvs.width = Math.round(innerWidth * DPR);
-  H = cvs.height = Math.round(innerHeight * DPR);
-}
-addEventListener('resize', resize); resize();
-const FONT = (px, w = 700) => `${w} ${Math.round(px * DPR)}px ui-monospace,Menlo,monospace`;
-const $ = (id) => document.getElementById(id);
+  // ------------------------------------------------------------ options
+  // ?mode=party|solo  force the rule set (party timer works with 1 phone)
+  // ?round=N          party seconds; 0 = endless party round
+  // ?hearts=N         solo hearts (1–99)
+  // ?dev=1            show the dev bar (also on automatically in ?loop=1)
+  const modeQ = qs('mode');
+  const mode = modeQ === 'party' || modeQ === 'solo' ? modeQ : 'auto';
+  let roundLen = 90;
+  const roundQ = qs('round');
+  if (roundQ != null && roundQ !== '') {
+    const n = Number(roundQ);
+    if (Number.isFinite(n)) roundLen = n <= 0 ? Infinity : Math.max(3, Math.min(3600, n));
+  }
+  const hearts = Math.max(1, Math.min(99, Math.round(Number(qs('hearts')) || 3)));
+  const loop = trailIsLoop();
+  const dev = qs('dev') === '1' || qs('dev') === 'true' || loop;
 
-const glowC = document.createElement('canvas'); {
-  glowC.width = glowC.height = 128;
-  const g = glowC.getContext('2d');
-  const grad = g.createRadialGradient(64, 64, 2, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(255,255,255,.85)');
-  grad.addColorStop(0.35, 'rgba(255,255,255,.28)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-}
-function glow(x, y, r, color, alpha = 0.5) {
-  ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = 'lighter';
-  ctx.translate(x, y); ctx.scale(r / 64, r / 64);
-  ctx.drawImage(glowC, -64, -64);
-  ctx.restore();
-}
-
-// ---------------------------------------------------------------- audio
-let AC = null, muted = false;
-function beep(f = 880, dur = 0.09, type = 'square', vol = 0.14) {
-  if (!AC || muted) return;
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.value = f;
-  g.gain.setValueAtTime(vol, AC.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
-  o.connect(g).connect(AC.destination);
-  o.start(); o.stop(AC.currentTime + dur + 0.02);
-}
-function armAudio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (AC && AC.state === 'suspended') AC.resume(); }
-addEventListener('pointerdown', armAudio);
-addEventListener('keydown', armAudio);
-$('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '♪ OFF' : '♪ ON'; };
-$('fsBtn').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
-(async () => { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch {} })();
-
-// ---------------------------------------------------------------- world
-const WD = {
-  entities: [], particles: [],
-  state: 'attract',           // attract | lobby | count | run | over
-  speed: 0.36, scroll: 0, dist: 0, spawnT: 0.6, runT: 0,
-  roundLen: ROUND_LEN, timeLeft: ROUND_LEN,
-  countN: 3, countT: 0, overT: 0,
-  hitFlash: 0, shake: 0,
-  lat: null, camFps: 0, netPath: '', netType: '', lastHud: 0, lastNet: 0,
-};
-const players = new Map();    // id → player
-const keys = {};
-
-function newPlayer(id, name, color) {
-  return {
-    id, name: (name || 'P' + (players.size + 1)).slice(0, 12), color,
-    lane: 0, laneF: 0, x: 0, d: 0, air: 0, duck: 0, punchT: 0, runPhase: 0,
-    score: 0, combo: 0, comboT: 0, kcal: 0,
-    reps: { sq: 0, jp: 0, st: 0, pc: 0 },
-    lastPc: 0, lastSc: 0, squatArmed: true, stepTimes: [],
-    present: 0, lastPoseAt: 0, hearts: 3, invuln: 0,
-    isBot: false, jump: false, punch: null,
+  // ------------------------------------------------------------ audio / buttons
+  $('muteBtn').onclick = () => {
+    const m = game.toggleMute();
+    $('muteBtn').textContent = m ? '♪ OFF' : '♪ ON';
+    game.armAudio();
   };
-}
-function addPlayer(id, name) {
-  if (players.has(id)) { if (name) players.get(id).name = String(name).slice(0, 12); return players.get(id); }
-  if (players.size >= MAX_PLAYERS) return null;
-  const p = newPlayer(id, name, COLORS[players.size % COLORS.length]);
-  players.set(id, p);
-  return p;
-}
-function removePlayer(id) { players.delete(id); }
-const isParty = () => remotePlayers().length >= 2;
-function remotePlayers() { return [...players.values()].filter((p) => !p.isBot && p.id !== 'local' && p.id !== 'demo'); }
-
-addEventListener('keydown', (e) => {
-  keys[e.code] = true;
-  if (e.code === 'KeyD') WD.forceDemo = !WD.forceDemo;
-  if (e.code === 'Enter') uiStart();
-});
-addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-function uiStart() {
-  if (WD.state === 'lobby' || WD.state === 'over' || WD.state === 'attract') {
-    const rem = remotePlayers();
-    if (rem.length && !rem.some((p) => p.lastPoseAt > 0)) {
-      // phone joined but its camera/model isn't streaming yet — don't start blind
-      WD.hint = { text: 'PHONE IS STILL SETTING UP', sub: 'wait for it to say READY, then press START there', until: performance.now() + 3000 };
-      beep(180, 0.15, 'triangle', 0.12);
-      return;
+  $('fsBtn').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  };
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      if (game.WD.state === 'lobby') { e.preventDefault(); game.uiStart(); }
     }
-    startCountdown();
-  }
-}
-function startCountdown() {
-  WD.state = 'count'; WD.countN = 3; WD.countT = 0;
-  $('linkCard').classList.add('hidden');
-  linkBroadcast({ t: 'countdown', v: 3 });
-  beep(440, 0.1, 'square', 0.16);
-}
-function resetRun() {
-  WD.entities = []; WD.particles = [];
-  WD.speed = 0.36; WD.spawnT = 0.6; WD.runT = 0;
-  WD.timeLeft = WD.roundLen; WD.hitFlash = 0; WD.shake = 0;
-  for (const p of players.values()) {
-    p.lane = 0; p.laneF = 0; p.air = 0; p.duck = 0; p.score = 0; p.combo = 0;
-    p.kcal = 0; p.reps = { sq: 0, jp: 0, st: 0, pc: 0 };
-    p.hearts = 3; p.invuln = 0; p.squatArmed = true; p.stepTimes = [];
-  }
-}
+  });
 
-// ---------------------------------------------------------------- spawning
-const laneW = () => W * 0.30;
-const horizonY = () => H * 0.30;
-const playerY = () => H * 0.86;
-function proj(z, lane) {
-  const t = 1 - z;
-  const y = horizonY() + (playerY() - horizonY()) * Math.pow(t, 2.1);
-  const s = Math.pow(t, 1.9);
-  const x = W / 2 + lane * laneW() * s;
-  return { x, y, s };
-}
-function spawnRow() {
-  const diff = Math.min(1, (WD.roundLen - WD.timeLeft) / 60 + players.size * 0.06);
-  const r = Math.random();
-  const lanes = [-1, 0, 1];
-  const pick = () => lanes.splice((Math.random() * lanes.length) | 0, 1)[0];
-  if (r < 0.30) { const n = Math.random() < 0.35 + diff * 0.4 ? 2 : 1; for (let i = 0; i < n; i++) WD.entities.push({ type: 'hurdle', lane: pick(), z: 1, done: false }); }
-  else if (r < 0.52) { const n = Math.random() < 0.25 + diff * 0.4 ? 2 : 1; for (let i = 0; i < n; i++) WD.entities.push({ type: 'bar', lane: pick(), z: 1, done: false }); }
-  else if (r < 0.72) WD.entities.push({ type: 'orb', lane: pick(), z: 1, done: false, wob: Math.random() * 7 });
-  else if (r < 0.92) { const lane = pick(); for (let i = 0; i < 5; i++) WD.entities.push({ type: 'coin', lane, z: 1 + i * 0.045, done: false }); }
-  else { WD.entities.push({ type: 'hurdle', lane: pick(), z: 1, done: false }); WD.entities.push({ type: 'orb', lane: pick(), z: 1, done: false }); }
-}
-function burst(x, y, color, n = 8, ring = false) {
-  if (ring) WD.particles.push({ x, y, r: 4, vr: 220, life: 0.35, max: 0.35, color, ring: true });
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * 7, sp = 60 + Math.random() * 160;
-    WD.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4, max: 0.4, color });
+  // wake lock: the TV must never sleep mid-round
+  let wakeLock = null;
+  async function requestWakeLock() {
+    try {
+      if (!('wakeLock' in navigator)) return;
+      if (wakeLock && !wakeLock.released) return;
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch {}
   }
-}
-function addScore(p, base) {
-  const mult = 1 + Math.min(p.combo, 20) * 0.1;
-  p.score += Math.round(base * mult);
-  p.combo++; p.comboT = 4;
-}
-function hitPlayer(p) {
-  if (p.invuln > 0 || WD.state !== 'run') return;
-  WD.hitFlash = 0.4; WD.shake = 0.35;
-  p.combo = 0;
-  if (isParty()) { p.score = Math.max(0, p.score - 30); p.invuln = 0.8; }
-  else { p.hearts--; p.invuln = 1.1; WD.speed = Math.max(0.30, WD.speed * 0.55); }
-  beep(110, 0.22, 'sawtooth', 0.2);
-  if (!isParty() && p.hearts <= 0) endRound();
-}
-function endRound() {
-  WD.state = 'over'; WD.overT = 0;
-  linkBroadcast({ t: 'stopped' });
-  const stand = standings();
-  for (const [id, p] of players) {
-    if (p.isBot || id === 'demo' || id === 'local') continue;
-    const from = link && link.conns ? link.conns.get(id) : null;
-    const you = { rank: rankOf(p), score: p.score, kcal: p.kcal, reps: p.reps, time: Math.round(WD.runT) };
-    const podium = stand.slice(0, 3).map((q) => ({ name: q.name, kcal: Math.round(q.kcal), score: q.score }));
-    linkSendTo(from, { t: 'over', you, podium, winner: stand[0] ? { name: stand[0].name, kcal: Math.round(stand[0].kcal) } : null });
-  }
-  beep(220, 0.4, 'triangle', 0.2); setTimeout(() => beep(140, 0.6, 'triangle', 0.2), 240);
-}
-function standings() { return [...players.values()].filter((p) => p.id !== 'demo').sort((a, b) => b.kcal - a.kcal || b.score - a.score); }
-function rankOf(p) { const s = standings(); return s.findIndex((q) => q === p) + 1 || 1; }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) requestWakeLock(); });
+  addEventListener('pointerdown', requestWakeLock, { once: true });
 
-// ---------------------------------------------------------------- input
-function onPose(m, from) {
-  const p = players.get(from ? from.id : 'peer');
-  if (!p) return;
-  p.lastPoseAt = performance.now();
-  p.present = m.p;
-  p.x = m.x; p.d = m.d;
-  if (m.d < -0.30) p.jump = true;
-  if (m.pc > p.lastPc) { p.punch = { hx: (m.hl && m.hl[0]) || 0.5, hy: (m.hl && m.hl[1]) || 0.4 }; p.lastPc = m.pc; }
-  if (m.sc > p.lastSc) { const dsc = m.sc - p.lastSc; p.stepTimes.push(WD.roundLen - WD.timeLeft); p.reps.st += dsc; p.kcal += dsc * KC.st; p.lastSc = m.sc; }
-  WD.camFps = m.f || 0;
-}
-function demoTick(dt) {
-  const D = WD.demo || (WD.demo = { t: 0, lane: 0, nextSwitch: 2 });
-  let p = players.get('demo');
-  if (!p) { p = addPlayer('demo', 'DEMO', '#7a93a8'); p.isBot = true; }
-  D.t += dt;
-  const ahead = WD.entities.filter((e) => e.z < 0.45 && e.z > 0.04 && (e.type === 'hurdle' || e.type === 'bar'));
-  let lane = D.lane;
-  if (ahead.length) {
-    const blocked = new Set(ahead.map((e) => e.lane));
-    if (blocked.has(lane)) { const free = [-1, 0, 1].filter((l) => !blocked.has(l)); if (free.length) lane = free.reduce((a, b) => Math.abs(b - D.lane) < Math.abs(a - D.lane) ? b : a); }
-  } else if (D.t > D.nextSwitch) { D.nextSwitch = D.t + 2 + Math.random() * 3; lane = [(Math.random() * 3) | 0, 0, 1, -1][(Math.random() * 4) | 0]; }
-  D.lane += Math.sign(lane - D.lane) * Math.min(1, dt * 5) * (Math.abs(lane - D.lane) > 0.01 ? 1 : 0);
-  p.x = D.lane * 0.55; p.d = 0;
-  const near = WD.entities.filter((e) => e.z < 0.30 && e.z > 0.05 && e.lane === Math.round(D.lane));
-  for (const e of near) {
-    if (e.type === 'hurdle' && e.z < 0.14) p.jump = true;
-    if (e.type === 'bar' && e.z < 0.22) p.d = 0.6;
-  }
-  const orb = WD.entities.find((e) => e.type === 'orb' && e.z < 0.42 && e.z > 0.06);
-  if (orb && Math.random() < dt * 6) p.punch = { hx: (orb.lane + 1) / 2, hy: 0.35 };
-  if (Math.random() < dt * 3) { p.reps.st += 1; p.kcal += KC.st; }
-  p.present = 1;
-}
-function localTick(dt) {
-  const keyActive = !!(keys.ArrowLeft || keys.ArrowRight || keys.ArrowDown || keys.Space || keys.ArrowUp || keys.KeyP);
-  if (!keyActive) return false;
-  let p = players.get('local');
-  if (!p) { p = addPlayer('local', 'YOU', COLORS[0]); if (!p) return true; }
-  p.lastPoseAt = performance.now(); p.present = 1;
-  p.x = keys.ArrowRight && !keys.ArrowLeft ? 0.55 : keys.ArrowLeft && !keys.ArrowRight ? -0.55 : 0;
-  p.d = keys.ArrowDown ? 0.6 : 0;
-  if (keys.Space || keys.ArrowUp) p.jump = true;
-  if (keys.KeyP && !WD._pLock) { p.punch = { hx: 0.5, hy: 0.35 }; WD._pLock = true; }
-  if (!keys.KeyP) WD._pLock = false;
-  return true;
-}
+  // ------------------------------------------------------------ link + game
+  const link = createTVLink();
+  const game = new TrailGame(cvs, link, { mode, roundLen, hearts });
+  window.game = game; window.link = link; window.WD = game.WD; window.players = game.players;
 
-// ---------------------------------------------------------------- update
-function update(dt) {
-  const keyActive = localTick(dt);
-  const haveRemote = remotePlayers().length > 0;
-  if (!haveRemote && !keyActive && (WD.forceDemo || players.size === 0 || !link || !link.open)) demoTick(dt);
-  else removePlayer('demo');
+  // ------------------------------------------------------------ lobby DOM
+  const el = {
+    card: $('linkCard'), pin: $('pinCode'), qr: $('qrPin'), url: $('qrUrl'), list: $('lobbyList'),
+    hint: $('lobbyHint'), net: $('netBadge'), linkState: $('linkState'), count: $('rosterCount'),
+    modePill: $('modePill'), lenPill: $('lenPill'), netPill: $('netPill'),
+    devBar: $('devBar'), devInfo: $('devInfo'), invBtn: $('invBtn'),
+  };
+  const cache = { visible: null, pin: null, hint: null, hintKind: null, net: null, linkState: null, roster: null, netPill: null, pills: null, inv: null, devInfo: null };
 
-  // per-player signal processing
-  const now = performance.now();
-  for (const p of players.values()) {
-    if (p.isBot || p.id === 'demo') { processPlayer(p, dt, now, true); continue; }
-    if (p.id === 'local') { processPlayer(p, dt, now, false); continue; }
-    const live = now - p.lastPoseAt < 700;
-    if (live) processPlayer(p, dt, now, false);
-    else { p.x = 0; p.d = 0; }
+  function setText(node, key, val) { if (cache[key] !== val) { cache[key] = val; node.textContent = val; } }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function renderPills() {
+    const WD = game.WD, modeEff = WD.modeOpt === 'party' ? 'PARTY' : WD.modeOpt === 'solo' ? 'SOLO' : 'AUTO';
+    const lenTxt = WD.modeOpt === 'solo' ? 'HEARTS ×' + WD.heartsMax
+      : (!isFinite(WD.roundLen) || WD.roundLen <= 0 ? 'ENDLESS' : WD.roundLen + 's');
+    const key = modeEff + '|' + lenTxt;
+    if (cache.pills === key) return;
+    cache.pills = key;
+    el.modePill.textContent = modeEff;
+    el.lenPill.textContent = lenTxt;
   }
 
-  if (WD.state === 'count') {
-    WD.countT += dt;
-    if (WD.countT >= 1) {
-      WD.countT = 0; WD.countN--;
-      linkBroadcast({ t: 'countdown', v: Math.max(0, WD.countN) });
-      beep(WD.countN > 0 ? 440 : 880, 0.1, 'square', 0.16);
-      if (WD.countN < 0) { WD.state = 'run'; resetRun(); linkBroadcast({ t: 'started', round: WD.roundLen }); }
+  function paint() {
+    const WD = game.WD, st = WD.state, inLobby = st === 'lobby';
+    if (cache.visible !== inLobby) {
+      cache.visible = inLobby;
+      el.card.classList.toggle('hidden', !inLobby);
     }
-    return;
-  }
-  if (WD.state !== 'run') {
-    if (WD.state === 'over') WD.overT += dt;
-    WD.scroll += dt * 0.35;
-    if (WD.state === 'attract' && WD.entities.length < 3 && Math.random() < dt) spawnRow();
-    moveWorld(dt * 0.5, true);
-    return;
-  }
-
-  // ---- running
-  WD.runT += dt;
-  if (isParty()) {
-    WD.timeLeft -= dt;
-    if (WD.timeLeft <= 0) { WD.timeLeft = 0; endRound(); return; }
-  }
-  const solo = firstRemoteOrLocal();
-  const frozen = !isParty() && solo && solo.present === 0 && (now - solo.lastPoseAt > 600);
-  if (!frozen) {
-    const prog = isParty() ? Math.min(1, (WD.roundLen - WD.timeLeft) / WD.roundLen) : Math.min(1, WD.dist / 400);
-    WD.speed = Math.min(0.85, 0.36 + prog * 0.32 + Math.min(0.08, players.size * 0.02));
-    WD.dist += WD.speed * dt * 10;
-    WD.scroll += WD.speed * dt;
-    moveWorld(dt, false);
-    WD.spawnT -= dt;
-    if (WD.spawnT <= 0) { WD.spawnT = 1.05 - prog * 0.5; spawnRow(); }
-  }
-
-  for (const p of players.values()) if (p.invuln > 0) p.invuln -= dt;
-  if (WD.hitFlash > 0) WD.hitFlash -= dt;
-  if (WD.shake > 0) WD.shake -= dt;
-  for (const p of players.values()) if (p.comboT > 0) { p.comboT -= dt; if (p.comboT <= 0) p.combo = 0; }
-
-  // hud + netpath at ~2Hz
-  if (now - WD.lastHud > 500 && link) {
-    WD.lastHud = now;
-    const stand = standings();
-    for (const [id, p] of players) {
-      if (p.isBot || id === 'demo' || id === 'local') continue;
-      const from = link.conns.get(id);
-      linkSendTo(from, { t: 'hud', you: { score: p.score, kcal: p.kcal, reps: p.reps, timeLeft: Math.ceil(WD.timeLeft), n: stand.length, rank: rankOf(p) }, lat: WD.lat });
-    }
-  }
-  if (now - WD.lastNet > 2500 && link) {
-    WD.lastNet = now;
-    const first = link.conns && link.conns.values().next().value;
-    if (first && first.pc) netPath(first.pc).then((r) => { WD.netPath = r; });
-    WD.netType = netInfoText();
-  }
-}
-function firstRemoteOrLocal() { return remotePlayers()[0] || players.get('local'); }
-
-function processPlayer(p, dt, now, isBot) {
-  const x = p.x || 0;
-  p.lane = Math.abs(x) < 0.20 ? 0 : Math.max(-1, Math.min(1, Math.round(x * 1.6)));
-  p.laneF += (p.lane - p.laneF) * Math.min(1, dt * 10);
-  const wantDuck = (p.d || 0) > 0.40;
-  if (wantDuck) p.duck = Math.min(1, p.duck + dt * 6); else p.duck = Math.max(0, p.duck - dt * 6);
-  if ((p.d || 0) > 0.40 && p.squatArmed) { p.squatArmed = false; p.reps.sq++; p.kcal += KC.sq; }
-  if ((p.d || 0) < 0.18) p.squatArmed = true;
-  if (p.jump) {
-    p.jump = false;
-    if (p.air <= 0 && WD.state === 'run') { p.air = 0.42; p.reps.jp++; p.kcal += KC.jp; if (p.id !== 'demo') beep(520, 0.07, 'square', 0.1); }
-  }
-  if (p.air > 0) p.air -= dt;
-  const stepRate = p.stepTimes.filter((t) => t > (WD.roundLen - WD.timeLeft) - 5).length / 5;
-  p.runPhase += dt * (2 + stepRate * 1.6 + (isBot ? 2 : 0));
-  if (p.punch) {
-    p.punchT = 0.28;
-    const handLaneF = p.punch.hx * 2 - 1;
-    let best = null;
-    for (const e of WD.entities) {
-      if (e.type !== 'orb' || e.done) continue;
-      if (e.z < 0.06 || e.z > 0.60) continue;
-      if (Math.abs(e.lane - handLaneF) < 0.85 && (!best || e.z < best.z)) best = e;
-    }
-    if (best) {
-      best.done = true;
-      p.reps.pc++; p.kcal += KC.pc;
-      addScore(p, 60);
-      const pr = proj(best.z, best.lane);
-      burst(pr.x, pr.y - H * 0.07 * pr.s - H * 0.02, p.color, 10, true);
-      beep(1240, 0.06, 'square', 0.12); beep(1860, 0.05, 'square', 0.08);
-    }
-    p.punch = null;
-  }
-  if (p.punchT > 0) p.punchT -= dt;
-}
-
-function moveWorld(dt, attract) {
-  for (const e of WD.entities) {
-    e.z -= WD.speed * dt;
-    if (e.z <= 0.03 && !e.done) {
-      e.done = true;
-      if (attract) continue;
-      for (const p of players.values()) {
-        if (p.id === 'demo') continue;
-        const sameLane = e.lane === Math.round(p.laneF);
-        if (e.type === 'hurdle') {
-          if (sameLane && p.air <= 0) hitPlayer(p);
-          else if (sameLane) { addScore(p, 25); if (p.id !== 'local') beep(700, 0.05, 'square', 0.06); }
-        } else if (e.type === 'bar') {
-          if (sameLane && p.duck < 0.6) hitPlayer(p);
-          else if (sameLane) { addScore(p, 25); if (p.id !== 'local') beep(700, 0.05, 'square', 0.06); }
-        } else if (e.type === 'coin') {
-          if (sameLane) {
-            addScore(p, 10); p.kcal += 0.02;
-            const pr = proj(0.05, e.lane);
-            burst(pr.x, pr.y, '#ffd447', 5);
-            if (p.id !== 'local') beep(1050 + Math.min(p.combo, 12) * 40, 0.05, 'square', 0.09);
-          }
-        }
+    if (dev) {
+      setText(el.devInfo, 'devInfo', (() => {
+        const d = game.devInfo();
+        const t = WD.party ? (isFinite(WD.roundLen) ? Math.max(0, Math.ceil(WD.timeLeft)) + 's' : '∞') : '';
+        return st.toUpperCase() + (t ? ' ' + t : '') + ' · ' + d.online + ' PH' + (d.camFps ? ' · cam ' + d.camFps + 'fps' : '');
+      })());
+      const invKey = !!WD.invincible;
+      if (cache.inv !== invKey) {
+        cache.inv = invKey;
+        el.invBtn.classList.toggle('on', invKey);
+        el.invBtn.textContent = invKey ? 'INVINCIBLE ✓' : 'INVINCIBLE';
       }
     }
-  }
-  WD.entities = WD.entities.filter((e) => e.z > -0.05 && !(e.done && (e.type === 'coin' || e.type === 'orb')));
-  for (const pt of WD.particles) {
-    pt.life -= dt;
-    if (pt.ring) pt.r += pt.vr * dt;
-    else { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 300 * dt; }
-  }
-  WD.particles = WD.particles.filter((pt) => pt.life > 0);
-}
-
-// ---------------------------------------------------------------- render
-function render() {
-  const shakeX = WD.shake > 0 ? (Math.random() - 0.5) * 14 * DPR * WD.shake : 0;
-  const shakeY = WD.shake > 0 ? (Math.random() - 0.5) * 10 * DPR * WD.shake : 0;
-  ctx.save();
-  ctx.translate(shakeX, shakeY);
-  const sky = ctx.createLinearGradient(0, 0, 0, horizonY());
-  sky.addColorStop(0, '#04080c'); sky.addColorStop(1, '#0a1626');
-  ctx.fillStyle = sky; ctx.fillRect(-20, -20, W + 40, horizonY() + 40);
-  ctx.fillStyle = 'rgba(25,200,255,.12)';
-  ctx.beginPath(); ctx.arc(W / 2, horizonY() * 0.55, H * 0.13, 0, 7); ctx.fill();
-  ctx.fillStyle = '#060b10'; ctx.fillRect(-20, horizonY(), W + 40, H - horizonY() + 20);
-  const gg = ctx.createLinearGradient(0, horizonY(), 0, H);
-  gg.addColorStop(0, 'rgba(55,240,162,.05)'); gg.addColorStop(1, 'rgba(55,240,162,.01)');
-  ctx.fillStyle = gg; ctx.fillRect(-20, horizonY(), W + 40, H - horizonY());
-
-  ctx.strokeStyle = 'rgba(55,240,162,.55)'; ctx.lineWidth = 2 * DPR;
-  for (const l of [-1.5, 1.5]) { const a = proj(1, l), b = proj(0, l); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(55,240,162,.18)';
-  for (const l of [-0.5, 0.5]) { const a = proj(1, l), b = proj(0, l); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(121,147,168,.35)';
-  for (let i = 0; i < 12; i++) {
-    const z = 1 - ((i / 12) + (WD.scroll % 1)) % 1;
-    const p = proj(Math.max(0.001, z), 0);
-    const w = laneW() * 1.5 * p.s;
-    ctx.beginPath(); ctx.moveTo(p.x - w, p.y); ctx.lineTo(p.x + w, p.y); ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(25,200,255,.5)'; ctx.lineWidth = 1.5 * DPR;
-  ctx.beginPath(); ctx.moveTo(0, horizonY()); ctx.lineTo(W, horizonY()); ctx.stroke();
-
-  const sorted = WD.entities.slice().sort((a, b) => b.z - a.z);
-  for (const e of sorted) {
-    if (e.z < -0.02) continue;
-    const p = proj(Math.max(0, e.z), e.lane);
-    const s = Math.max(0.004, p.s);
-    const u = laneW() * s;
-    if (e.type === 'hurdle') {
-      const h = u * 0.42;
-      ctx.fillStyle = '#ff8c42';
-      ctx.fillRect(p.x - u * 0.44, p.y - h, u * 0.88, h * 0.22);
-      ctx.fillStyle = 'rgba(255,140,66,.5)';
-      ctx.fillRect(p.x - u * 0.44, p.y - h, u * 0.06, h);
-      ctx.fillRect(p.x + u * 0.38, p.y - h, u * 0.06, h);
-      glow(p.x, p.y - h * 0.9, u * 0.7, 'rgba(255,140,66,1)', 0.25 * s);
-    } else if (e.type === 'bar') {
-      const h = u * 0.55;
-      ctx.fillStyle = '#ff5470';
-      ctx.fillRect(p.x - u * 0.46, p.y - h, u * 0.92, h * 0.16);
-      ctx.fillStyle = 'rgba(255,84,112,.35)';
-      ctx.fillRect(p.x - u * 0.46, p.y - h, u * 0.92, u * 0.03);
-      ctx.fillRect(p.x - u * 0.46, p.y - h, u * 0.05, -h * 0.4);
-      ctx.fillRect(p.x + u * 0.41, p.y - h, u * 0.05, -h * 0.4);
-      glow(p.x, p.y - h, u * 0.8, 'rgba(255,84,112,1)', 0.25 * s);
-    } else if (e.type === 'orb') {
-      const r = u * 0.13;
-      const bob = Math.sin((performance.now() / 300) + e.wob) * u * 0.04;
-      const cy = p.y - u * 0.62 - bob;
-      glow(p.x, cy, r * 3, 'rgba(25,200,255,1)', 0.5 * s);
-      ctx.fillStyle = '#8fe8ff';
-      ctx.beginPath(); ctx.arc(p.x, cy, r, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(p.x, cy, r * 0.4, 0, 7); ctx.fill();
-    } else if (e.type === 'coin') {
-      const r = Math.max(2, u * 0.08);
-      const cy = p.y - u * 0.25;
-      glow(p.x, cy, r * 3, 'rgba(255,212,71,1)', 0.4 * s);
-      ctx.fillStyle = '#ffd447';
-      ctx.beginPath(); ctx.ellipse(p.x, cy, r * (0.6 + Math.abs(Math.sin(performance.now() / 200 + e.z * 20)) * 0.4), r, 0, 0, 7); ctx.fill();
+    if (!inLobby) return;
+    setText(el.pin, 'pin', WD.pin || '····');
+    if (WD.pin && cache.qrPin !== WD.pin) {
+      cache.qrPin = WD.pin;
+      const url = new URL('phone.html#pin=' + WD.pin, location.href).href;
+      try { renderQR(el.qr, url, 176); } catch (e) { console.warn('qr', e); }
+      el.url.textContent = url.replace(/^https?:\/\//, '');
     }
+    const info = game.getLobbyInfo();
+    setText(el.hint, 'hint', info.hint || '');
+    if (cache.hintKind !== info.kind) {
+      cache.hintKind = info.kind;
+      el.hint.className = info.kind || 'info';
+    }
+    setText(el.net, 'net', info.netText || '');
+    const linkTxt = WD.broker === 'lost' ? 'SIGNAL SERVER UNREACHABLE — retrying room registration. Phones that are already linked stay linked.' : '';
+    setText(el.linkState, 'linkState', linkTxt);
+    const netPill = info.broker === 'lost' ? 'SIGNAL LOST' : (WD.pin ? 'ROOM OPEN' : 'STARTING');
+    if (cache.netPill !== netPill) {
+      cache.netPill = netPill;
+      el.netPill.textContent = netPill;
+      el.netPill.classList.toggle('on', info.broker !== 'lost' && !!WD.pin);
+    }
+    renderPills();
+    renderRoster(info.players, info.maxPlayers);
   }
 
-  // runners: spread multiple players within the same lane
-  const laneGroups = new Map();
-  const runnerList = [...players.values()].filter((p) => WD.state === 'run' || p.present || p.id === 'demo' || p.id === 'local');
-  for (const p of runnerList) {
-    const key = Math.round(p.laneF);
-    if (!laneGroups.has(key)) laneGroups.set(key, []);
-    laneGroups.get(key).push(p);
+  function renderRoster(players, max) {
+    el.count.textContent = players.length + ' / ' + max;
+    const sig = players.map((p) => p.name + '|' + p.color + '|' + (p.online ? 1 : 0) + '|' + (p.ready ? 1 : 0) + '|' + (p.streaming ? 1 : 0)).join(';');
+    if (cache.roster === sig) return;
+    cache.roster = sig;
+    if (!players.length) {
+      el.list.innerHTML = '<div class="empty-roster">No phones yet — the room is open, waiting for the first player.</div>';
+      return;
+    }
+    el.list.innerHTML = players.map((p) => {
+      const cls = 'plChip' + (p.online ? '' : ' off') + (p.ready ? ' ready' : '');
+      const status = !p.online ? 'OFFLINE' : p.ready ? 'READY ✓' : p.streaming ? 'TRACKING' : 'CONNECTING…';
+      return '<span class="' + cls + '"><span class="dot" style="background:' + esc(p.color) + ';color:' + esc(p.color) + '"></span>' +
+        esc(p.name) + '<small>' + status + '</small></span>';
+    }).join('');
   }
-  for (const [lane, group] of laneGroups) {
-    group.forEach((p, i) => {
-      const off = (group.length > 1 ? (i - (group.length - 1) / 2) * 0.26 : 0);
-      drawRunner(p, off);
+
+  game.uiTick = paint;
+
+  // dev bar
+  el.devBar.classList.toggle('hidden', !dev);
+  if (dev) {
+    el.devBar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      e.stopPropagation();
+      game.devAction(b.getAttribute('data-act'));
     });
   }
 
-  for (const pt of WD.particles) {
-    const a = pt.life / pt.max;
-    if (pt.ring) {
-      ctx.strokeStyle = pt.color; ctx.globalAlpha = a * 0.8; ctx.lineWidth = 3 * DPR;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, 7); ctx.stroke();
-      ctx.globalAlpha = 1;
-    } else {
-      ctx.fillStyle = pt.color; ctx.globalAlpha = a;
-      ctx.fillRect(pt.x - 2 * DPR, pt.y - 2 * DPR, 4 * DPR, 4 * DPR);
-      ctx.globalAlpha = 1;
-    }
-  }
-  if (WD.hitFlash > 0) { ctx.fillStyle = `rgba(255,60,90,${WD.hitFlash * 0.5})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
-  ctx.restore();
-  drawHUD();
-}
+  // tap anywhere in the lobby to start (when everyone is ready)
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.sbtn, #devBar, #linkCard .how')) return;
+    if (game.WD.state === 'lobby') game.uiStart();
+  });
 
-function drawRunner(p, laneOffset) {
-  const px = W / 2 + (p.laneF + laneOffset) * laneW();
-  const air = Math.max(0, p.air);
-  const airH = Math.pow(air, 0.8) * H * 0.10;
-  const duck = p.duck;
-  const baseY = playerY() - airH;
-  const u = W * 0.028;
-  const lean = Math.max(-1, Math.min(1, p.x || 0)) * 0.35;
-  ctx.save();
-  ctx.translate(px, baseY);
-  ctx.rotate(lean * 0.12);
-  if (p.invuln > 0 && Math.floor(performance.now() / 90) % 2 === 0) ctx.globalAlpha = 0.35;
-  glow(0, 0, u * 4.5, p.color, 0.5);
-  ctx.strokeStyle = p.color; ctx.fillStyle = p.color; ctx.lineWidth = 3.2 * DPR; ctx.lineCap = 'round';
-  const hipY = -u * (1.9 - duck * 0.9);
-  const shY = -u * (3.6 - duck * 1.9);
-  const headR = u * 0.42;
-  const headY = shY - headR * 1.7;
-  ctx.beginPath(); ctx.arc(0, headY, headR, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(0, shY); ctx.lineTo(0, hipY); ctx.stroke();
-  if (p.punchT > 0) {
-    ctx.beginPath(); ctx.moveTo(0, shY + u * 0.2); ctx.lineTo(u * 1.9, shY - u * 0.35); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, shY + u * 0.2); ctx.lineTo(-u * 0.9, shY + u * 0.8); ctx.stroke();
-    ctx.fillStyle = '#19c8ff';
-    ctx.beginPath(); ctx.arc(u * 1.9, shY - u * 0.35, u * 0.22, 0, 7); ctx.fill();
-    ctx.fillStyle = p.color;
-  } else {
-    const swing = Math.sin(p.runPhase) * u * 0.55 * (1 - duck * 0.5);
-    ctx.beginPath(); ctx.moveTo(0, shY + u * 0.2); ctx.lineTo(-u * 0.8 - swing * 0.3, hipY - u * 0.1 + Math.abs(swing) * 0.2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, shY + u * 0.2); ctx.lineTo(u * 0.8 + swing * 0.3, hipY - u * 0.1 - Math.abs(swing) * 0.2); ctx.stroke();
-  }
-  ctx.beginPath();
-  if (air > 0.08) {
-    ctx.moveTo(0, hipY); ctx.lineTo(-u * 0.75, hipY + u * 0.85); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(u * 0.75, hipY + u * 0.6); ctx.stroke();
-  } else {
-    const sw = Math.sin(p.runPhase) * u * 0.75;
-    ctx.moveTo(0, hipY); ctx.lineTo(-u * 0.55 + sw * 0.4, playerY() - baseY); ctx.lineTo(-u * 0.6 + sw, 0); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(u * 0.55 - sw * 0.4, playerY() - baseY); ctx.lineTo(u * 0.6 - sw, 0); ctx.stroke();
-  }
-  ctx.restore();
-}
+  // test hooks
+  window.TRAIL_OPTS = { mode, roundLen, hearts, dev, loop };
 
-function drawHUD() {
-  const u = Math.min(W, H) / 100;
-  ctx.textBaseline = 'top';
-
-  // top center: party chips / solo score
-  const stand = standings();
-  ctx.textAlign = 'center';
-  if (isParty()) {
-    ctx.font = FONT(u * 3.2, 700);
-    ctx.fillStyle = '#e8f4ff';
-    ctx.fillText(`${Math.ceil(WD.timeLeft)}s`, W / 2, u * 2.5);
-    ctx.font = FONT(u * 2.2, 600);
-    let cx = W / 2 - (stand.length - 1) * u * 5;
-    for (const p of stand) {
-      ctx.fillStyle = p.color;
-      ctx.fillText(`${p.name.slice(0, 6)} ${Math.round(p.kcal)}kcal ${p.score}`, cx, u * 7);
-      cx += u * 10;
-    }
-  } else {
-    const solo = stand[0];
-    if (solo) {
-      ctx.font = FONT(u * 6.5);
-      ctx.fillStyle = '#e8f4ff';
-      ctx.fillText(String(solo.score).padStart(6, '0'), W / 2, u * 3);
-      if (solo.combo > 1) { ctx.font = FONT(u * 2.6, 600); ctx.fillStyle = solo.color; ctx.fillText(`COMBO ×${solo.combo}`, W / 2, u * 10.5); }
-      if (!isPartyRun() && solo.hearts !== undefined) {
-        ctx.font = FONT(u * 3.4);
-        ctx.fillStyle = '#ff5470';
-        ctx.textAlign = 'right';
-        ctx.fillText('♥'.repeat(Math.max(0, solo.hearts)) + '♡'.repeat(Math.max(0, 3 - solo.hearts)), W - u * 3, u * 3);
-      }
-    }
-  }
-
-  // top-left: net + lat
-  ctx.textAlign = 'left';
-  ctx.font = FONT(u * 2.3, 600);
-  ctx.fillStyle = '#7a93a8';
-  const pathTxt = WD.netPath === 'lan' ? 'LAN DIRECT ✓' : WD.netPath === 'internet' ? 'via internet' : '';
-  ctx.fillText(`${WD.netType ? WD.netType + ' · ' : ''}${pathTxt}${WD.lat != null ? ` · ping ${Math.round(WD.lat)}ms` : ''}`, u * 3, u * 3);
-  ctx.fillText(`cam ${WD.camFps}fps`, u * 3, u * 6.2);
-
-  // bottom-left chips
-  ctx.font = FONT(u * 2.4, 600);
-  const solo = stand[0];
-  if (solo) {
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#37f0a2';
-    ctx.fillText(`SQUAT ${solo.reps.sq}  JUMP ${solo.reps.jp}  STEP ${solo.reps.st}  PUNCH ${solo.reps.pc}`, u * 3, H - u * 5.5);
-  }
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#7a93a8';
-  ctx.fillText(WD.linked ? '' : 'DEMO — link phones to play', W - u * 3, H - u * 5.5);
-
-  // overlays
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const cx = W / 2, cy = H * 0.42;
-  if (WD.state === 'count') {
-    ctx.font = FONT(u * 18);
-    ctx.fillStyle = '#37f0a2';
-    ctx.fillText(WD.countN > 0 ? String(WD.countN) : 'GO!', cx, cy);
-  }
-  if (WD.state === 'run' && !isParty()) {
-    const solo = remotePlayers()[0];
-    if (solo && solo.present === 0 && performance.now() - solo.lastPoseAt > 600) {
-      const never = solo.lastPoseAt === 0;
-      ctx.font = FONT(never ? u * 5.4 : u * 7);
-      ctx.fillStyle = never ? '#19c8ff' : '#ff5470';
-      ctx.fillText(never ? 'WAITING FOR PHONE TRACKER' : 'GET IN FRAME', cx, cy);
-      ctx.font = FONT(u * 2.8, 600);
-      ctx.fillStyle = '#7a93a8';
-      ctx.fillText(never ? 'the phone is still setting up camera + model'
-        : 'stand back so the phone sees your whole body', cx, cy + u * 7);
-    }
-  }
-  if (WD.hint && performance.now() < WD.hint.until) {
-    ctx.font = FONT(u * 5.4);
-    ctx.fillStyle = '#19c8ff';
-    ctx.fillText(WD.hint.text, cx, cy);
-    ctx.font = FONT(u * 2.8, 600);
-    ctx.fillStyle = '#7a93a8';
-    ctx.fillText(WD.hint.sub, cx, cy + u * 6);
-  }
-  if (WD.state === 'over') {
-    ctx.fillStyle = 'rgba(4,8,12,.8)'; ctx.fillRect(0, 0, W, H);
-    ctx.font = FONT(u * 6, 700);
-    ctx.fillStyle = '#37f0a2';
-    ctx.fillText(isParty() ? 'ROUND OVER' : 'GAME OVER', cx, cy - u * 16);
-    const stand = standings();
-    if (isParty()) {
-      ctx.font = FONT(u * 4.5);
-      ctx.fillStyle = '#ffd447';
-      ctx.fillText(`🏆 ${stand[0] ? stand[0].name : '—'} · ${Math.round(stand[0] ? stand[0].kcal : 0)} kcal`, cx, cy - u * 8);
-      ctx.font = FONT(u * 2.8, 600);
-      stand.slice(1, 5).forEach((p, i) => {
-        ctx.fillStyle = p.color;
-        ctx.fillText(`${i + 2}. ${p.name} — ${Math.round(p.kcal)} kcal · ${p.score}`, cx, cy - u * 2 + i * u * 4);
-      });
-    } else if (stand[0]) {
-      ctx.font = FONT(u * 9);
-      ctx.fillStyle = '#37f0a2';
-      ctx.fillText(`${Math.round(stand[0].kcal)} KCAL`, cx, cy - u * 8);
-      ctx.font = FONT(u * 3.2, 600);
-      ctx.fillStyle = '#e8f4ff';
-      ctx.fillText(`SCORE ${stand[0].score}`, cx, cy);
-      ctx.fillStyle = '#7a93a8';
-      const r = stand[0].reps;
-      ctx.fillText(`${r.sq} squats · ${r.jp} jumps · ${r.st} steps · ${r.pc} punches`, cx, cy + u * 5);
-    }
-    ctx.font = FONT(u * 2.6, 600);
-    ctx.fillStyle = '#7a93a8';
-    ctx.fillText('ENTER on TV or START on a phone to go again', cx, cy + u * 14);
-  }
-}
-function isPartyRun() { return isParty(); }
-
-// ---------------------------------------------------------------- main loop
-let lastT = performance.now();
-function frame() {
-  const now = performance.now();
-  const dt = Math.min(0.05, (now - lastT) / 1000);
-  lastT = now;
-  update(dt);
-  render();
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
-// ---------------------------------------------------------------- lobby UI
-function paintLobby() {
-  const list = $('lobbyList');
-  const stand = [...players.values()].filter((p) => p.id !== 'demo');
-  list.innerHTML = stand.map((p) =>
-    `<span class="plChip"><b style="color:${p.color}">${p.name}</b></span>`).join('');
-  $('lobbyHint').textContent = stand.length
-    ? (stand.length >= 2 ? `${stand.length} PLAYERS · PRESS ENTER / START ON A PHONE` : 'PRESS ENTER / START ON THE PHONE')
-    : 'JOIN WITH THE CODE · PRESS ENTER FOR SOLO KEYBOARD MODE';
-}
-setInterval(() => { if (WD.state === 'lobby' || WD.state === 'attract') paintLobby(); }, 800);
-
-// ---------------------------------------------------------------- link
-let link = null;
-function linkBroadcast(o) { if (link) link.broadcast(o); }
-function linkSendTo(from, o) { if (link) link.sendTo(from, o); }
-
-function onLinkMsg(m, from) {
-  switch (m.t) {
-    case 'p': onPose(m, from); break;
-    case 'join': {
-      if (!from) { const p = players.get('peer') || addPlayer('peer', m.name); if (p && m.name) p.name = String(m.name).slice(0, 12); }
-      else {
-        const p = addPlayer(from.id, m.name);
-        if (!p) { linkSendTo(from, { t: 'full' }); return; }
-      }
-      if (WD.state === 'attract') toLobby();
-      linkBroadcast({ t: 'lobby', players: [...players.values()].filter((p) => p.id !== 'demo').map((p) => ({ name: p.name, color: p.color })) });
-      paintLobby();
-      beep(880, 0.08); beep(1320, 0.08);
-      break;
-    }
-    case 'ready': if (WD.state === 'lobby' || WD.state === 'over' || WD.state === 'attract') startCountdown(); break;
-    case 'stop': if (WD.state === 'run') endRound(); break;
-    case 'lat': WD.lat = m.v; break;
-  }
-}
-function toLobby() { WD.state = 'lobby'; paintLobby(); $('linkCard').classList.remove('hidden'); }
-
-function setLinkState(st, from) {
-  if (st === 'connected') {
-    WD.linked = true;
-    if (!from && !qs('loop') && !MODE.relay && !qs('qr')) {
-      // single-conn legacy modes: go straight to waiting-for-player
-      if (WD.state === 'attract') { WD.state = 'lobby'; paintLobby(); }
-    } else if (WD.state === 'attract') {
-      WD.state = 'lobby'; paintLobby();
-    }
-  } else if (st === 'disconnected') {
-    if (from) {
-      removePlayer(from.id);
-      linkBroadcast({ t: 'lobby', players: [...players.values()].filter((p) => p.id !== 'demo').map((p) => ({ name: p.name, color: p.color })) });
-      paintLobby();
-      if (players.size === 0 && (WD.state === 'lobby' || WD.state === 'run' || WD.state === 'over')) {
-        WD.state = 'attract'; $('linkCard').classList.remove('hidden'); paintLobby();
-      }
-    } else {
-      WD.linked = false;
-      removePlayer('peer');
-      if (WD.state === 'run') { WD.state = 'over'; }
-      $('linkCard').classList.remove('hidden');
-      $('linkState').textContent = 'LINK LOST — rejoin from the phone';
-      if (!MODE.relay && !qs('qr') && !qs('loop')) location.reload();
-    }
-  } else if (st === 'netfail') {
-    $('linkState').textContent = 'NO INTERNET — press the button below';
-  }
-}
-
-async function initLink() {
-  if (qs('loop')) {
-    link = new BCLink();
-    link.onMessage(onLinkMsg);
-    link.onStatus((st, from) => { if (st === 'connected' && !from) { WD.linked = true; } else setLinkState(st, from); });
-    return;
-  }
-  if (MODE.relay) {
-    $('pinBox').classList.add('hidden'); $('offlineBtn').classList.add('hidden'); $('offlineBox').classList.add('hidden');
-    $('relayBox').classList.remove('hidden');
-    link = new WSLink('tv');
-    link.onCode = (code) => { $('linkCode').textContent = code; };
-    link.onStatus((st, from) => setLinkState(st, from));
-    link.onMessage(onLinkMsg);
-    return;
-  }
-  if (qs('qr')) {
-    $('pinBox').classList.add('hidden'); $('offlineBtn').classList.add('hidden');
-    $('offlineBox').classList.remove('hidden');
-    link = new QRLink();
-    link.role = 'tv';
-    if (MODE.autolink) link.autolink();
-    link.onMessage(onLinkMsg);
-    link.onStatus((st, from) => setLinkState(st, from));
-    await regenerateOffer();
-    iceWatchdog();
-    return;
-  }
-  // default: room PIN via the free public broker
-  link = new PeerLink('tv');
-  link.onPin = (pin) => {
-    WD.pin = pin;
-    $('pinCode').textContent = pin;
-    renderQR($('qrPin'), 'trail:' + pin, 150);
-    WD.state = 'lobby';
-  };
-  link.onMessage(onLinkMsg);
-  link.onStatus((st, from) => setLinkState(st, from));
-  WD.netType = netInfoText();
-  $('offlineBtn').onclick = () => { location.href = location.pathname + '?qr=1'; };
-}
-
-async function regenerateOffer() {
-  try {
-    const code = await link.makeOffer();
-    renderQR($('qrC'), code, Math.min(innerWidth * 0.55, innerHeight * 0.42, 460));
-    if (MODE.autolink) { link.autolink(); link.offerPosted(code); }
-    if (!MODE.autolink) startAnswerScanner();
-  } catch (err) {
-    $('linkState').textContent = 'WebRTC unavailable on this device';
-  }
-}
-function iceWatchdog() {
-  if (WD._iceWatch) return;
-  WD._iceWatch = setTimeout(() => {
-    WD._iceWatch = null;
-    if (!WD.linked && link.pc && link.pc.connectionState !== 'connected') {
-      $('linkState').textContent = 'LINK FAILED — check Wi-Fi AP isolation, or use the PIN mode (default)';
-      if (link.pc.connectionState === 'failed' || link.pc.connectionState === 'new') regenerateOffer();
-    }
-  }, 9000);
-}
-async function startAnswerScanner() {
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-  } catch (err) {
-    $('scanTag').textContent = 'no camera — type/paste the answer code below';
-    $('scanBox').style.opacity = 0.35;
-    return;
-  }
-  const v = $('scanVideo'); v.srcObject = stream; await v.play();
-  $('scanTag').textContent = 'scanning for phone answer…';
-  const sc = new Scanner(v);
-  let busy = false;
-  const handler = async (codeText) => {
-    if (busy) return;
-    try { await decodeCode(codeText); } catch { return; }
-    busy = true;
-    $('scanTag').textContent = 'linking…';
-    try {
-      await link.acceptAnswer(codeText);
-      sc.stop();
-      stream.getTracks().forEach((t) => t.stop());
-    } catch (err) {
-      busy = false;
-      $('scanTag').textContent = 'bad answer — show the phone QR again';
-    }
-  };
-  sc.start(handler);
-}
-$('answerGo').onclick = async () => {
-  const txt = $('answerInput').value.trim();
-  if (!txt) return;
-  try { await link.acceptAnswer(txt); $('linkState').textContent = 'linking…'; }
-  catch { $('linkState').textContent = 'bad code — check the phone screen'; }
-};
-
-// test hooks
-window.WD = WD; window.players = players; window.linkBroadcast = linkBroadcast;
-
-// service worker (offline PWA after first load)
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}
-
-initLink();
+  paint();
+  requestWakeLock();
+  registerSW();
+})();
 </script>
 </body>
 </html>

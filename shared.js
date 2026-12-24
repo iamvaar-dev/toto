@@ -1,43 +1,46 @@
-/* TRAIL shared link layer ---------------------------------------------- *
- * Link API v2 (multiplayer):
- *   link.onMessage((m, from) => …)   from = sender handle {id, send(o), pc}
- *   link.onStatus((st, from) => …)   connected | disconnected | waiting |
- *                                    pairfail | netfail
- *   link.broadcast(o)   TV → all phones       link.sendTo(from, o) → one phone
+/* TRAIL shared layer v3 ------------------------------------------------- *
+ * Two transports only:
+ *   TVLink / PhoneLink  — production. PeerJS public broker is used ONCE to
+ *                         exchange WebRTC offers (room = trail2-<PIN>), then
+ *                         pose packets flow phone→TV over a reliable, ordered
+ *                         DataChannel directly on your WiFi.
+ *   LoopTV/PhoneLink    — dev/test over BroadcastChannel (?loop=1), no net.
  *
- * Transports:
- *   PeerLink (default) — room PIN via the free PeerJS broker; then direct
- *                        unordered DataChannels (LAN when same network).
- *   QRLink (?qr=1)     — fully-offerine QR offer/answer handshake (no net).
- *   WSLink  (?relay=1) — optional Node relay (server.js), single player.
- *   BCLink  (?loop=1)  — dev: BroadcastChannel with virtual identities.
- * ---------------------------------------------------------------------- */
+ * Reliability rules:
+ *   - reliable ordered channel for everything (tiny packets, ≤8 players)
+ *   - app-level heartbeat both directions; silent link → auto-reconnect
+ *   - phone keeps a stable cid so a reconnect re-attaches to the same player
+ *   - signalling hiccups never kill a live data channel
+ * ------------------------------------------------------------------------ */
 'use strict';
 
-const PC_CONFIG = { iceServers: [] };                  // QR mode: LAN-only
-const DC_OPTS = { ordered: false, maxRetransmits: 0 }; // UDP semantics
+const ROOM_PREFIX = 'trail2-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ICE = { iceServers: [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+] };
 
-// ---------------------------------------------------------------- base
-class BaseLink {
-  constructor() { this._onMsg = null; this._onStat = null; this.open = false; this.conns = new Map(); }
-  onMessage(cb) { this._onMsg = cb; }
-  onStatus(cb) { this._onStat = cb; }
-  status(s, from) {
-    if (s === 'connected') this.open = true;
-    if (s === 'disconnected' && this.conns.size === 0) this.open = false;
-    this._onStat && this._onStat(s, from || null);
-  }
-  receive(raw, from) {
-    let m; try { m = JSON.parse(raw); } catch { return; }
-    if (m.t === 'ping') { const back = { t: 'pong', ts: m.ts }; from ? from.send(back) : this.send(back); return; }
-    this._onMsg && this._onMsg(m, from || null);
-  }
-  broadcast(o) { this.send(o); }
-  sendTo(from, o) { from ? from.send(o) : this.send(o); }
+function randCode(n) {
+  const a = new Uint32Array(n);
+  (crypto.getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = (Math.random() * 4294967296) >>> 0; }));
+  return Array.from(a, (v) => CODE_CHARS[v % CODE_CHARS.length]).join('');
+}
+function normPin(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); }
+function pinFromText(text) {
+  const t = String(text || '').trim();
+  const m = t.match(/(?:^|[#?&])pin=([A-Za-z2-9]{4})(?:$|[&#\s])/) || t.match(/^trail:([A-Za-z2-9]{4})$/i);
+  if (!m) return null;
+  const pin = m[1].toUpperCase();
+  return /^[A-Z2-9]{4}$/.test(pin) ? pin : null;
+}
+function parseMsg(d) {
+  if (typeof d === 'string') { try { return JSON.parse(d); } catch { return null; } }
+  return (d && typeof d === 'object') ? d : null;
 }
 
-/* LAN-path probe: host↔host candidates = same-LAN direct. Real "same wifi"
- * signal — browsers cannot read the SSID itself. */
+/* Real "same WiFi" probe: host↔host ICE candidates = direct LAN path.
+ * (Browsers cannot read the SSID — this is the honest equivalent.) */
 async function netPath(pc) {
   try {
     if (!pc) return 'unknown';
@@ -55,186 +58,351 @@ function netInfoText() {
   return c.type === 'wifi' ? 'Wi-Fi' : (c.effectiveType || '').toUpperCase() || '';
 }
 
-// ---------------------------------------------------------------- QR / P2P
-class QRLink extends BaseLink {
+// ======================================================================= TV
+class TVLink {
   constructor() {
-    super();
-    this.pc = null; this.dc = null; this.role = null; this.bc = null; this.lastOfferCode = null;
+    this._msg = null; this._stat = null; this._pinCb = null;
+    this.pin = null; this.peer = null; this.conns = new Map();
+    this.closed = false; this._retry = 0; this._retryT = null;
+    this._spawn(null);
   }
-  _newPC() {
-    const pc = new RTCPeerConnection(PC_CONFIG);
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') this.status('disconnected', null);
-    };
-    return pc;
-  }
-  _attachDC(dc) {
-    this.dc = dc;
-    dc.onopen = () => this.status('connected', null);
-    dc.onclose = () => this.status('disconnected', null);
-    dc.onmessage = (e) => this.receive(e.data, null);
-  }
-  _iceComplete(pc) {
-    return new Promise((res) => {
-      if (pc.iceGatheringState === 'complete') return res();
-      const done = () => { clearTimeout(to); res(); };
-      const to = setTimeout(done, 1200);
-      pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') done(); });
+  onMessage(cb) { this._msg = cb; return this; }
+  onStatus(cb) { this._stat = cb; return this; }
+  onPin(cb) { this._pinCb = cb; return this; }
+  _emit(s, from) { this._stat && this._stat(s, from || null); }
+
+  _spawn(keepPin) {
+    if (this.closed) return;
+    clearTimeout(this._retryT);
+    const pin = keepPin || randCode(4);
+    const id = ROOM_PREFIX + pin;
+    let peer;
+    try { peer = new Peer(id, { debug: 0, config: ICE }); }
+    catch { this._emit('netfail'); this._retryLater(pin); return; }
+    this.peer = peer; this.pin = pin;
+    let opened = false;
+    peer.on('open', () => {
+      if (this.peer !== peer) return;
+      opened = true; this._retry = 0;
+      this._pinCb && this._pinCb(pin);
+      this._emit('waiting');
     });
-  }
-  async makeOffer() {
-    this.role = 'tv';
-    this.pc = this._newPC();
-    this._attachDC(this.pc.createDataChannel('trail', DC_OPTS));
-    await this.pc.setLocalDescription(await this.pc.createOffer());
-    await this._iceComplete(this.pc);
-    return encodeCode({ k: 'offer', sdp: this.pc.localDescription.sdp });
-  }
-  async answerOffer(codeText) {
-    this.role = 'phone';
-    const { sdp } = await decodeCode(codeText);
-    this.pc = this._newPC();
-    this.pc.ondatachannel = (e) => this._attachDC(e.channel);
-    await this.pc.setRemoteDescription({ type: 'offer', sdp });
-    await this.pc.setLocalDescription(await this.pc.createAnswer());
-    await this._iceComplete(this.pc);
-    return encodeCode({ k: 'answer', sdp: this.pc.localDescription.sdp });
-  }
-  async acceptAnswer(codeText) {
-    const { k, sdp } = await decodeCode(codeText);
-    if (k !== 'answer') throw new Error('expected answer');
-    await this.pc.setRemoteDescription({ type: 'answer', sdp });
-  }
-  send(o) { if (this.dc && this.dc.readyState === 'open') { try { this.dc.send(JSON.stringify(o)); } catch {} } }
-  close() { try { this.dc && this.dc.close(); } catch {} try { this.pc && this.pc.close(); } catch {} this.status('disconnected', null); }
-  autolink() {
-    if (!this.bc) this.bc = new BroadcastChannel('trail-link');
-    this.bc.onmessage = async (e) => {
-      try {
-        const m = e.data;
-        if (this.role === 'tv') {
-          if (m.k === 'looking' && this.lastOfferCode) this.bc.postMessage({ k: 'offer', code: this.lastOfferCode });
-          if (m.k === 'answer') await this.acceptAnswer(m.code);
-        } else if (this.role === 'phone') {
-          if (m.k === 'offer' && !this.pc) {
-            const code = await this.answerOffer(m.code);
-            this.bc.postMessage({ k: 'answer', code });
-          }
-        }
-      } catch (err) { console.warn('autolink', err); }
-    };
-    if (this.role === 'phone') this.bc.postMessage({ k: 'looking' });
-  }
-  offerPosted(code) { this.lastOfferCode = code; if (this.bc) this.bc.postMessage({ k: 'offer', code }); }
-}
-
-// ---------------------------------------------------------------- peer PIN
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PEER_ICE = { iceServers: [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:global.stun.twilio.com:3478' },
-]};
-
-class PeerLink extends BaseLink {
-  constructor(role, pin) {
-    super();
-    this.role = role;
-    this.pin = (pin || '').toUpperCase();
-    this.conn = null;
-    if (role === 'tv') this.startTV();
-  }
-
-  _handle(conn) {
-    return { id: conn.peer, pc: conn.peerConnection, send: (o) => { try { conn.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch {} } };
-  }
-
-  _wireTV(conn) {                                  // TV side: one handle per phone
-    const h = this._handle(conn);
-    this.conns.set(h.id, h);
-    conn.on('open', () => this.status('connected', h));
-    conn.on('data', (d) => { if (typeof d === 'string') this.receive(d, h); });
-    conn.on('close', () => { this.conns.delete(h.id); this.status('disconnected', h); });
-    conn.on('error', () => {});
-    if (conn.open) this.status('connected', h);
-  }
-
-  _wirePhone(conn) {                               // phone side: the one link
-    this.conn = conn;
-    conn.on('open', () => this.status('connected', null));
-    conn.on('data', (d) => { if (typeof d === 'string') this.receive(d, null); });
-    conn.on('close', () => this.status('disconnected', null));
-    conn.on('error', () => { if (!conn.open) this.status('pairfail'); });
-  }
-
-  startTV() {
-    const attempt = () => {
-      const pin = Array.from({ length: 4 }, () => CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0]).join('');
-      const peer = this.peer = new Peer('trail-' + pin, { debug: 0, config: PEER_ICE });
-      peer.on('open', () => { this.pin = pin; this.onPin && this.onPin(pin); this.status('waiting', null); });
-      peer.on('error', (err) => {
-        if (err && err.type === 'unavailable-id') { try { peer.destroy(); } catch {} attempt(); }
-        else if (err && err.type === 'network') this.status('netfail', null);
-      });
-      peer.on('connection', (conn) => this._wireTV(conn));   // N players
-      peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
-    };
-    attempt();
-  }
-
-  join(pin) {
-    this.pin = (pin || '').toUpperCase();
-    if (this.peer) { try { this.peer.destroy(); } catch {} }
-    const peer = this.peer = new Peer({ debug: 0, config: PEER_ICE });
-    peer.on('open', () => this._wirePhone(peer.connect('trail-' + this.pin, { reliable: false })));
+    peer.on('connection', (conn) => { if (this.peer === peer) this._accept(conn); });
+    peer.on('disconnected', () => {
+      if (this.peer !== peer || this.closed) return;
+      // signalling socket dropped: live data channels stay up, re-register in background
+      const again = () => {
+        if (this.peer !== peer || this.closed) return;
+        try { peer.reconnect(); } catch {}
+        this._retryT = setTimeout(() => { if (this.peer === peer && peer.disconnected) again(); }, 2500);
+      };
+      this._retryT = setTimeout(again, 500);
+    });
     peer.on('error', (err) => {
-      if (err && err.type === 'peer-unavailable') this.status('pairfail', null);
-      else if (err && err.type === 'network') this.status('netfail', null);
+      if (this.peer !== peer) return;
+      const t = err && err.type;
+      if (t === 'browser-incompatible') { this._emit('netfail'); return; }
+      if (!opened) {
+        // unavailable-id → pick a fresh PIN; anything else → retry the same room
+        this._emit(t === 'network' || t === 'server-error' ? 'netfail' : 'waiting');
+        this._destroyPeer(peer);
+        this._retryLater(t === 'unavailable-id' ? null : pin);
+      } else if (t === 'unavailable-id') {
+        // room id was taken while re-registering → start a fresh room
+        this._destroyPeer(peer);
+        this._retryLater(null);
+      } else if (t === 'network' || t === 'server-error') {
+        this._emit('netfail');   // shown as "signalling lost — phones already linked keep playing"
+      }
     });
-    peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
+    peer.on('close', () => {
+      if (this.peer !== peer || this.closed) return;
+      this._destroyPeer(peer);
+      this._retryLater(pin);
+    });
+  }
+  _destroyPeer(peer) { if (this.peer === peer) this.peer = null; try { peer.destroy(); } catch {} }
+  _retryLater(pin) {
+    if (this.closed) return;
+    clearTimeout(this._retryT);
+    const delay = Math.min(4000, 400 + this._retry++ * 500);
+    this._retryT = setTimeout(() => this._spawn(pin), delay);
   }
 
-  broadcast(o) { const s = JSON.stringify(o); for (const h of this.conns.values()) h.send(s); }
-  send(o) { if (this.conn && this.conn.open) { try { this.conn.send(JSON.stringify(o)); } catch {} } }
-  close() { try { this.conn && this.conn.close(); } catch {} try { this.peer && this.peer.destroy(); } catch {} this.status('disconnected', null); }
+  _accept(conn) {
+    const h = {
+      id: conn.peer, pc: conn.peerConnection || null, conn,
+      send: (o) => { try { if (conn.open) conn.send(o); } catch {} },
+      _opened: false, _closed: false,
+    };
+    this.conns.set(h.id, h);
+    const open = () => { if (!h._opened) { h._opened = true; this._emit('connected', h); } };
+    conn.on('open', open);
+    conn.on('data', (d) => {
+      h.lastRx = performance.now();
+      const m = parseMsg(d); if (!m) return;
+      if (m.t === 'ping') { h.send({ t: 'pong', ts: m.ts }); return; }
+      this._msg && this._msg(m, h);
+    });
+    const kill = () => {
+      if (h._closed) return;
+      h._closed = true;
+      if (this.conns.get(h.id) === h) this.conns.delete(h.id);
+      this._emit('disconnected', h);
+    };
+    conn.on('close', kill);
+    conn.on('error', () => { if (!h._opened) kill(); });
+    conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') kill(); });
+    if (conn.open) open();
+  }
+  broadcast(o) { for (const h of this.conns.values()) h.send(o); }
+  sendTo(h, o) { if (h) h.send(o); }
+  close() {
+    this.closed = true; clearTimeout(this._retryT);
+    for (const h of this.conns.values()) { try { h.conn.close(); } catch {} }
+    this.conns.clear();
+    if (this.peer) this._destroyPeer(this.peer);
+  }
 }
 
-// ---------------------------------------------------------------- codecs
-async function encodeCode(obj) {
-  const json = JSON.stringify(obj);
-  let bytes = new TextEncoder().encode(json);
-  let flag = 'R';
-  if (typeof CompressionStream === 'function') {
-    try {
-      const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
-      bytes = new Uint8Array(buf); flag = 'Z';
-    } catch {}
+// ==================================================================== PHONE
+class PhoneLink {
+  constructor() {
+    this._msg = null; this._stat = null;
+    this.pin = null; this.peer = null; this.conn = null;
+    this.connected = false; this.rtt = null;
+    this._gen = 0; this._attempt = 0; this._ever = false;
+    this._timers = new Set(); this._hbT = null; this._lastRx = 0;
+    this._onVis = () => { if (!document.hidden) this._lastRx = performance.now(); };
+    document.addEventListener('visibilitychange', this._onVis);
   }
-  return 'TRAIL1.' + flag + b64url(bytes);
-}
-async function decodeCode(text) {
-  text = String(text || '').trim();
-  if (!text.startsWith('TRAIL1.')) throw new Error('not a TRAIL code');
-  const flag = text[7];
-  let bytes = unb64url(text.slice(8));
-  if (flag === 'Z') {
-    const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
-    bytes = new Uint8Array(buf);
+  onMessage(cb) { this._msg = cb; return this; }
+  onStatus(cb) { this._stat = cb; return this; }
+  _emit(s, x) { this._stat && this._stat(s, x); }
+  send(o) { if (this.connected && this.conn && this.conn.open) { try { this.conn.send(o); } catch {} } }
+
+  _later(fn, ms) { const t = setTimeout(() => { this._timers.delete(t); fn(); }, ms); this._timers.add(t); return t; }
+  _clearTimers() { for (const t of this._timers) clearTimeout(t); this._timers.clear(); }
+  _stopHB() { if (this._hbT) { clearInterval(this._hbT); this._hbT = null; } }
+  _destroy() {
+    this._stopHB();
+    try { this.conn && this.conn.close(); } catch {}
+    try { this.peer && this.peer.destroy(); } catch {}
+    this.conn = null; this.peer = null;
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-function b64url(bytes) {
-  let s = '', chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function unb64url(s) {
-  s = s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4);
-  const bin = atob(s), out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+
+  connect(pin) {
+    pin = normPin(pin);
+    if (!/^[A-Z2-9]{4}$/.test(pin)) { this._emit('pairfail', 'bad-code'); return; }
+    this.pin = pin; this._attempt = 0; this._ever = false;
+    this._clearTimers();
+    this._begin();
+  }
+  disconnect() {
+    this._gen++; this._clearTimers(); this._destroy();
+    this.connected = false; this.pin = null;
+  }
+
+  _begin() {
+    this._clearTimers(); this._destroy();
+    const gen = ++this._gen;
+    this.connected = false;
+    this._attempt++;
+    this._emit(this._ever ? 'reconnecting' : this._attempt <= 2 ? 'connecting' : 'retrying');
+
+    let peer;
+    try { peer = this.peer = new Peer({ debug: 0, config: ICE }); }
+    catch { this._scheduleRetry(gen); return; }
+    let settled = false;
+    this._later(() => {
+      if (gen === this._gen && !settled) { settled = true; this._scheduleRetry(gen); }
+    }, 10000);
+
+    peer.on('open', () => {
+      if (gen !== this._gen || this.peer !== peer) return;
+      let conn;
+      try { conn = peer.connect(ROOM_PREFIX + this.pin, { reliable: true, serialization: 'json' }); }
+      catch { settled = true; this._scheduleRetry(gen); return; }
+      this.conn = conn;
+
+      conn.on('open', () => {
+        if (gen !== this._gen) return;
+        if (settled && this.connected) return;
+        settled = true;
+        this.connected = true; this._ever = true; this._attempt = 0;
+        this._lastRx = performance.now();
+        this._startHB(gen);
+        this._emit('connected');
+      });
+      conn.on('data', (d) => this._onData(gen, d));
+
+      const drop = () => {
+        if (gen !== this._gen) return;
+        if (!settled) { settled = true; this._scheduleRetry(gen); return; }
+        if (this.connected) { this.connected = false; this._stopHB(); this._scheduleRetry(gen); }
+      };
+      conn.on('close', drop);
+      conn.on('error', drop);
+      conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') drop(); });
+      const pc = conn.peerConnection;
+      if (pc) pc.addEventListener('connectionstatechange', () => {
+        if (['failed', 'closed'].includes(pc.connectionState)) drop();
+      });
+    });
+
+    peer.on('error', (err) => {
+      if (gen !== this._gen || this.peer !== peer) return;
+      const t = err && err.type;
+      if (t === 'peer-unavailable') {
+        if (!settled) settled = true;
+        // give the TV a few seconds to (re)register before declaring the code dead
+        if (!this._ever && this._attempt >= 3) { this._giveUp('pairfail', 'not-found'); return; }
+        this._scheduleRetry(gen);
+      } else if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed' || t === 'timeout' || t === 'webrtc') {
+        if (!settled) { settled = true; this._scheduleRetry(gen); }
+      } else if (t === 'browser-incompatible') {
+        this._giveUp('netfail', 'unsupported');
+      }
+    });
+
+    peer.on('disconnected', () => {
+      if (gen !== this._gen || this.peer !== peer) return;
+      if (settled && this.connected) {                    // data channel healthy → re-register quietly
+        const again = () => {
+          if (gen !== this._gen || this.peer !== peer) return;
+          if (!peer.disconnected) return;
+          try { peer.reconnect(); } catch {}
+          this._later(() => { if (peer.disconnected) again(); }, 2500);
+        };
+        this._later(again, 500);
+      }
+    });
+  }
+
+  _onData(gen, d) {
+    if (gen !== this._gen) return;
+    this._lastRx = performance.now();
+    const m = parseMsg(d); if (!m) return;
+    if (m.t === 'ping') { this.send({ t: 'pong', ts: m.ts }); return; }
+    if (m.t === 'pong') { this.rtt = Math.round(Math.max(0, performance.now() - m.ts)); return; }
+    if (m.t === 'hb') { this.send({ t: 'hb2', ts: m.ts }); return; }
+    this._msg && this._msg(m);
+  }
+
+  _startHB(gen) {
+    this._stopHB();
+    this._hbT = setInterval(() => {
+      if (gen !== this._gen || !this.connected) return;
+      if (!document.hidden && performance.now() - this._lastRx > 5000) {
+        // silent link — force an auto-reconnect (same cid → TV re-attaches us)
+        this.connected = false; this._stopHB(); this._scheduleRetry(gen);
+        return;
+      }
+      this.send({ t: 'ping', ts: performance.now() });
+    }, 600);
+  }
+
+  _scheduleRetry(gen) {
+    if (gen !== this._gen) return;
+    this._stopHB();
+    this.connected = false;
+    this._destroy();
+    this._attempt++;
+    if (this._attempt > (this._ever ? 12 : 10)) { this._giveUp(this._ever ? 'disconnected' : 'timeout'); return; }
+    this._emit(this._ever ? 'reconnecting' : 'retrying');
+    const delay = Math.min(2500, 400 + this._attempt * 280);
+    this._later(() => { if (gen === this._gen) this._begin(); }, delay);
+  }
+
+  _giveUp(status, why) {
+    this._gen++;
+    this._clearTimers(); this._destroy();
+    this.connected = false;
+    this._emit(status, why);
+  }
+  close() {
+    document.removeEventListener('visibilitychange', this._onVis);
+    this.disconnect();
+  }
 }
 
-// ---------------------------------------------------------------- QR render
+// ===================================================================== LOOP
+class LoopBus {
+  constructor() {
+    this.myId = 'L' + Math.random().toString(36).slice(2, 8);
+    this.bc = new BroadcastChannel('trail2-loop');
+    this._handlers = [];
+    this.bc.onmessage = (e) => {
+      const env = e.data;
+      if (!env || typeof env !== 'object' || env.from === this.myId) return;
+      if (env.to && env.to !== this.myId && env.to !== '*') return;
+      this._handlers.forEach((fn) => fn(env));
+    };
+  }
+  post(o, to) { this.bc.postMessage({ from: this.myId, to: to || '*', data: o }); }
+  on(fn) { this._handlers.push(fn); }
+  close() { try { this.bc.close(); } catch {} }
+}
+
+class LoopTVLink {
+  constructor() {
+    this.bus = new LoopBus(); this.conns = new Map();
+    this._msg = null; this._stat = null; this._pinCb = null;
+    this.pin = 'LOOP';
+    this.bus.on((env) => {
+      const m = parseMsg(env.data); if (!m) return;
+      let h = this.conns.get(env.from);
+      let fresh = false;
+      if (!h) {
+        fresh = true;
+        h = { id: env.from, pc: null, _opened: true, lastRx: 0, send: (o) => this.bus.post(o, env.from), conn: { open: true, close() {}, send: (o) => this.bus.post(o, env.from) } };
+        this.conns.set(env.from, h);
+      }
+      h.lastRx = performance.now();
+      if (m.t === 'ping') { h.send({ t: 'pong', ts: m.ts }); return; }
+      if (fresh) this._stat && this._stat('connected', h);
+      this._msg && this._msg(m, h);
+    });
+    setTimeout(() => {
+      this._pinCb && this._pinCb('LOOP'); this._stat && this._stat('waiting', null);
+      // tell already-open loop phones that a (new) TV exists so they re-join
+      this.bus.post({ t: 'tvhello' });
+    }, 150);
+  }
+  onPin(cb) { this._pinCb = cb; return this; }
+  onMessage(cb) { this._msg = cb; return this; }
+  onStatus(cb) { this._stat = cb; return this; }
+  broadcast(o) { for (const h of this.conns.values()) h.send(o); }
+  sendTo(h, o) { if (h) h.send(o); }
+  close() { this.conns.clear(); this.bus.close(); }
+}
+
+class LoopPhoneLink {
+  constructor() {
+    this.bus = new LoopBus();
+    this.connected = false; this.pin = null; this.rtt = null;
+    this._msg = null; this._stat = null;
+    this.bus.on((env) => {
+      const m = parseMsg(env.data); if (!m) return;
+      if (m.t === 'pong' || m.t === 'hb2') return;
+      if (m.t === 'hb') { this.send({ t: 'hb2', ts: m.ts }); return; }
+      if (m.t === 'tvhello') { this._stat && this._stat('connected'); return; }
+      this._msg && this._msg(m, null);
+    });
+  }
+  onMessage(cb) { this._msg = cb; return this; }
+  onStatus(cb) { this._stat = cb; return this; }
+  connect(pin) { this.pin = pin; setTimeout(() => { this.connected = true; this._stat && this._stat('connected'); }, 150); }
+  disconnect() { this.connected = false; }
+  send(o) { this.bus.post(o, '*'); }
+  close() { this.bus.close(); }
+}
+
+function trailIsLoop() { return new URLSearchParams(location.search).has('loop'); }
+function createTVLink() { return trailIsLoop() ? new LoopTVLink() : new TVLink(); }
+function createPhoneLink() { return trailIsLoop() ? new LoopPhoneLink() : new PhoneLink(); }
+
+// ================================================================ QR render
 function renderQR(canvas, text, px) {
   const qr = qrcode(0, 'L');
   qr.addData(text); qr.make();
@@ -249,7 +417,7 @@ function renderQR(canvas, text, px) {
   return size;
 }
 
-// ---------------------------------------------------------------- QR scan
+// ================================================================== QR scan
 class Scanner {
   constructor(video) { this.v = video; this.run = false; this.c = document.createElement('canvas'); }
   start(cb) {
@@ -273,79 +441,12 @@ class Scanner {
   stop() { this.run = false; }
 }
 
-// ---------------------------------------------------------------- WS relay
-class WSLink extends BaseLink {
-  constructor(role, code) {
-    super();
-    this.role = role; this.code = code || '';
-    this._backoff = 500;
-    this._connect();
+// ===================================================================== PWA
+function registerSW() {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  async _connect() {
-    this.ws = new WebSocket(`ws://${location.host}/ws`);
-    this.ws.onopen = () => {
-      this.ws.send(JSON.stringify({ t: 'hello', role: this.role, code: this.code || undefined }));
-      this._backoff = 500;
-    };
-    this.ws.onmessage = (e) => {
-      let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.t === 'paired') { this.status('connected', null); this.code = m.code || this.code; return; }
-      if (m.t === 'code') { this.code = m.code; this.onCode && this.onCode(m.code); return; }
-      if (m.t === 'pairFail') { this.status('waiting', null); setTimeout(() => this._hello(), 1500); return; }
-      if (m.t === 'peerLeft') { this.status('disconnected', null); return; }
-      if (m.t === 'ping') { this.send({ t: 'pong', ts: m.ts }); return; }
-      this._onMsg && this._onMsg(m, null);
-    };
-    this.ws.onclose = () => {
-      this.status('disconnected', null);
-      setTimeout(() => this._connect(), (this._backoff = Math.min(8000, this._backoff * 1.6)));
-    };
-  }
-  _hello() { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ t: 'hello', role: this.role, code: this.code || undefined })); }
-  send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
 }
-
-// ---------------------------------------------------------------- BC loop
-/* dev/test transport: BroadcastChannel with virtual per-tab identities so
- * two tabs + one "TV" tab can run the whole multiplayer game without
- * WebRTC or cameras. */
-class BCLink extends BaseLink {
-  constructor() {
-    super();
-    this.myId = 'L' + Math.random().toString(36).slice(2, 8);
-    this.bc = new BroadcastChannel('trail-data');
-    this.bc.onmessage = (e) => {
-      const env = e.data;
-      if (!env || typeof env !== 'object' || env.from === this.myId) return;
-      if (env.to && env.to !== this.myId && env.to !== '*') return;
-      let from = this.conns.get(env.from);
-      if (!from) {
-        from = { id: env.from, send: (o) => this._post(o, env.from) };
-        this.conns.set(env.from, from);
-        this.status('connected', from);
-      }
-      this.receive(env.data, from);
-    };
-    setTimeout(() => this.status('connected', null), 200);
-  }
-  _post(o, to) { this.bc.postMessage({ from: this.myId, to: to || '*', data: typeof o === 'string' ? o : JSON.stringify(o) }); }
-  send(o) { this._post(o); }
-  broadcast(o) { this.send(o); }
-}
-
-// ---------------------------------------------------------------- factory
-function createLink() {
-  const q = new URLSearchParams(location.search);
-  if (q.get('loop')) return new BCLink();
-  if (q.get('relay')) return new WSLink(window.__role || 'tv');
-  if (q.get('qr')) return new QRLink();
-  const link = new QRLink();
-  if (q.get('autolink')) link.autolinkEnabled = true;
-  return link;
-}
-
-// ---------------------------------------------------------------- install
-/* "make it an app": install pill when the browser offers it (https/localhost). */
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();

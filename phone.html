@@ -18,6 +18,7 @@
     font-size:12px; color:var(--dim); white-space:nowrap; }
   .pill b { color:var(--ink); font-weight:600; }
   .pill.ok b { color:var(--acc); } .pill.bad b { color:var(--bad); }
+  #linkPill { cursor:pointer; }
   h1 { font-size:15px; letter-spacing:3px; font-weight:700; }
   h1 span { color:var(--acc); }
 
@@ -30,16 +31,10 @@
   .btn.small { width:auto; display:inline-block; padding:10px 16px; font-size:12px; margin:0; }
   .btn.ghost { background:transparent; color:var(--dim); border:1px solid #24384a; }
 
-  #scanView video, #stage video { display:block; }
+  #stage video { display:block; }
   #scanView { position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
   #scanView video { width:min(92vw, 70vh); border-radius:12px; }
   #scanView .hint { color:var(--dim); font-size:12px; text-align:center; padding:0 20px; }
-
-  #answerView { position:fixed; inset:0; z-index:60; background:#fff; color:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:14px; }
-  #answerView h2 { font-size:15px; letter-spacing:2px; }
-  #answerView .sub { font-size:11px; color:#444; text-align:center; max-width:340px; }
-  #answerView details { margin-top:10px; width:min(92vw,420px); text-align:left; }
-  #answerView textarea { width:100%; height:70px; font:10px/1.3 monospace; border:1px solid #bbb; border-radius:6px; padding:6px; margin-top:6px; }
 
   #stage { position:relative; border-radius:14px; overflow:hidden; background:#04080c;
     border:1px solid #1d2b38; aspect-ratio:4/3; max-height:38vh; margin:0 auto; width:100%; max-width:420px; }
@@ -48,14 +43,19 @@
   #skel { position:absolute; inset:0; width:100%; height:100%; }
   #bigmsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     font:700 22px/1.2 inherit; text-align:center; color:var(--acc); text-shadow:0 2px 18px #000;
-    background:rgba(4,8,12,.45); padding:14px; pointer-events:none; white-space:pre; }
+    background:rgba(4,8,12,.45); padding:14px; pointer-events:none; white-space:pre-line; }
   .hidden { display:none !important; }
 
   .bars { display:grid; grid-template-columns:60px 1fr 34px; gap:6px 8px; align-items:center; width:100%; max-width:420px; margin:0 auto; }
   .bars .lab { font-size:10px; color:var(--dim); letter-spacing:1px; }
   .track { height:8px; background:#0d151d; border-radius:99px; overflow:hidden; border:1px solid #16222d; }
-  .fill { height:100%; width:100%; background:var(--acc2); transform-origin:0 50%; transform:scaleX(0); }
+  .fill { height:100%; width:100%; background:var(--acc2); transform-origin:0 50%; transform:scaleX(0); transition:transform .12s linear; }
   .bars .num { font-size:10px; color:var(--dim); text-align:right; }
+  .lanes { display:grid; grid-template-columns:1fr 1fr 1fr; gap:3px; }
+  .lz { display:flex; align-items:center; justify-content:center; height:17px; font-size:8.5px; letter-spacing:.4px; font-weight:700;
+    color:var(--dim); background:#0d151d; border:1px solid #16222d; border-radius:5px; white-space:nowrap; overflow:hidden; transition:background .1s, color .1s; }
+  .lz.on { background:var(--acc); border-color:transparent; color:#04110a; }
+  .lz.mid.on { background:var(--acc2); }
 
   #stats { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; width:100%; }
   .stat { background:var(--panel); border:1px solid #1d2b38; border-radius:10px; padding:8px 4px; text-align:center; }
@@ -67,6 +67,7 @@
   #summary h2 { color:var(--acc); font-size:16px; letter-spacing:2px; margin-bottom:10px; }
   #summary .big { font-size:26px; color:var(--ink); font-weight:700; }
   #summary .sub { color:var(--dim); font-size:11px; margin-top:4px; white-space:pre-line; }
+  #summary .row2 { display:flex; gap:8px; justify-content:center; margin-top:14px; }
 </style>
 </head>
 <body>
@@ -74,7 +75,7 @@
   <div class="row">
     <h1>TRAIL<span>·CAM</span></h1>
     <div class="row" style="margin-left:auto; gap:6px;">
-      <div class="pill" id="linkPill">LINK <b id="linkTxt">off</b></div>
+      <div class="pill" id="linkPill" title="tap to change TV">LINK <b id="linkTxt">off</b></div>
       <div class="pill" id="latPill">NET <b id="latTxt">—</b></div>
     </div>
   </div>
@@ -85,28 +86,22 @@
     <input id="nameInput" maxlength="12" autocomplete="off" placeholder="YOUR NAME" style="text-align:center; font-size:16px; letter-spacing:2px; padding:10px; border-radius:8px; border:1px solid #24384a; background:#0a121a; color:var(--ink); width:200px; margin-bottom:4px;">
     <input id="codeInput" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" style="text-align:center; font-size:26px; letter-spacing:8px; padding:10px; border-radius:8px; border:1px solid #24384a; background:#0a121a; color:var(--ink); width:150px;">
     <button class="btn" id="joinBtn">JOIN</button>
-    <button class="btn ghost" id="scanBtn">…OR SCAN THE TV'S CODE</button>
+    <button class="btn ghost" id="scanBtn">…OR SCAN THE TV'S QR</button>
     <p id="joinMsg">The TV shows a 4-letter code — type it or scan it.</p>
   </div>
 
-  <!-- 2. answer QR shown to TV -->
-  <div id="answerView" class="hidden">
-    <h2>SHOW THIS TO THE TV CAMERA</h2>
-    <canvas id="answerQR"></canvas>
-    <div class="sub" id="answerSub">Hold steady until the TV connects…</div>
-    <details><summary>TV has no camera? type this code there</summary><textarea id="answerText" readonly></textarea></details>
-    <button class="btn ghost" id="answerDone" style="color:#333; border-color:#999; width:auto; padding:8px 18px;">DONE</button>
-  </div>
-
-  <!-- 3. session summary -->
+  <!-- 2. session summary -->
   <div class="card hidden" id="summary">
     <h2>SESSION COMPLETE</h2>
     <div class="big" id="sumKcal">0 kcal</div>
     <div class="sub" id="sumDetail">—</div>
-    <button class="btn small" style="margin-top:14px" id="againBtn">PLAY AGAIN</button>
+    <div class="row2">
+      <button class="btn small" id="againBtn">PLAY AGAIN</button>
+      <button class="btn small ghost" id="changeBtn">CHANGE TV</button>
+    </div>
   </div>
 
-  <!-- 4. tracker -->
+  <!-- 3. tracker -->
   <div id="gameUI" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
     <div id="stage">
       <video id="video" playsinline muted autoplay></video>
@@ -121,7 +116,7 @@
     <div class="bars">
       <div class="lab">POSE</div><div class="track"><div class="fill" id="fillPose"></div></div><div class="num" id="numPose">0%</div>
       <div class="lab">SQUAT</div><div class="track"><div class="fill" id="fillSq" style="background:var(--acc)"></div></div><div class="num" id="numSq">0</div>
-      <div class="lab">LEAN</div><div class="track"><div class="fill" id="fillX"></div></div><div class="num" id="numX">0</div>
+      <div class="lab">LEAN</div><div class="lanes" id="leanLanes"><span class="lz" data-z="-1">◀ LEFT</span><span class="lz mid" data-z="0">CENTER</span><span class="lz" data-z="1">RIGHT ▶</span></div><div class="num" id="numX">0</div>
     </div>
     <div id="stats">
       <div class="stat"><div class="v" id="stSq">0</div><div class="k">SQUAT</div></div>
@@ -155,207 +150,327 @@
 <script src="shared.js"></script>
 <script>
 'use strict';
+/* ====================================================== TRAIL CAM (phone) ==
+ * Camera + MoveNet Lightning run here. Only tiny pose packets go to the TV.
+ * Setup is a finite pipeline with a hard timeout on every stage and an
+ * automatic WebGL → CPU fallback, so it never silently hangs.              */
 const $ = (id) => document.getElementById(id);
 const qs = (name) => new URLSearchParams(location.search).get(name);
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => performance.now();
+const MODE = { fake: qs('fakepose') === '1', nocam: qs('nocam') === '1' };
 
-const MODE = { relay: !!qs('relay'), autolink: !!qs('autolink'), fake: !!qs('fakepose') };
+function getCid() {
+  let c = null;
+  // loop/test tabs share one browser profile → give every tab its own identity
+  if (trailIsLoop()) {
+    try { c = sessionStorage.getItem('trail.cid.loop'); } catch {}
+    if (!c) {
+      c = 'c' + Math.random().toString(36).slice(2, 10);
+      try { sessionStorage.setItem('trail.cid.loop', c); } catch {}
+    }
+    return c;
+  }
+  try { c = localStorage.getItem('trail.cid'); } catch {}
+  if (!c || !/^c[a-z0-9]{6,12}$/.test(c)) {
+    c = 'c' + Math.random().toString(36).slice(2, 10);
+    try { localStorage.setItem('trail.cid', c); } catch {}
+  }
+  return c;
+}
 
-// ---------------------------------------------------------------- state
 const S = {
-  link: null, connected: false, joined: false,
-  name: localStorage.getItem('trail.name') || ('P' + Math.floor(Math.random() * 90 + 10)),
-  detector: null, video: null, loop: false, running: false,
-  calib: null,
-  punches: 0, steps: 0, punchLock: 0, stepState: [0, 0],
-  dy: 0, x: 0, pose: 0,
-  fps: 0, lastSend: 0, fakeT: 0,
-  hands: [[0.5, 0.5], [0.5, 0.5]],
+  link: null, cid: getCid(),
+  name: (() => {
+    if (trailIsLoop()) { try { let n = sessionStorage.getItem('trail.loopname'); if (!n) { n = 'P' + Math.floor(Math.random() * 90 + 10); sessionStorage.setItem('trail.loopname', n); } return n; } catch {} }
+    try { return localStorage.getItem('trail.name') || ''; } catch { return ''; }
+  })() || ('P' + Math.floor(Math.random() * 90 + 10)),
+  connected: false, joinRequested: false, joinedConfirmed: false, joinBlocked: false, pin: null, wasReady: false,
+  tvState: 'lobby', roster: [], roundLen: 0,
+  // tracker pipeline
+  video: null, stream: null, detector: null, backend: '', trackerReady: false, setupBusy: false, setupFailed: false,
+  setupStart: 0, setupBase: '', setupPromise: null, loopStarted: false,
+  // signals
+  calib: null, calibPending: false, calibSamples: null,
+  pose: 0, dy: 0, x: 0, punches: 0, steps: 0, punchLock: 0, stepState: [0, 0], hands: [[0.5, 0.5], [0.5, 0.5]], lastPunchHand: 0,
+  fps: 0, inferMs: 0, inferErr: 0, lastSendAt: 0,
+  // round
+  running: false, ready: false, msgUntil: 0, fakeT: 0,
 };
 
+// ---------------------------------------------------------------- ui helpers
 function setLink(txt, cls) { $('linkTxt').textContent = txt; $('linkPill').className = 'pill ' + (cls || ''); }
-function bigmsg(txt) { const el = $('bigmsg'); el.textContent = txt || ''; el.classList.toggle('hidden', !txt); }
 function log(txt) { $('log').textContent = txt || ''; }
-function send(o) { if (S.link) S.link.send(o); }
-
-// ---------------------------------------------------------------- link
-function initLink() {
-  let link;
-  if (qs('loop')) {                                     // dev: BroadcastChannel transport
-    link = new BCLink();
-  } else if (MODE.relay) {                              // optional Node relay
-    link = new WSLink('phone');
-    $('scanBtn').classList.add('hidden');
-    $('joinTitle').textContent = 'ENTER THE TV CODE (OR LEAVE EMPTY)';
-    $('joinBtn').onclick = () => { link.code = $('codeInput').value.trim().toUpperCase(); link._hello(); };
-  } else if (qs('qr') || MODE.autolink) {               // fully-offline QR handshake
-    link = new QRLink();
-    link.role = 'phone';
-    if (MODE.autolink) link.autolink();
-    $('scanBtn').onclick = () => scanTV(link);
-    $('codeInput').classList.add('hidden');
-    $('joinBtn').classList.add('hidden');
-    $('joinTitle').textContent = 'SCAN THE TV\u2019S QR CODE';
-  } else {                                              // default: PIN pairing
-    link = new PeerLink('phone');
-    $('joinBtn').onclick = () => {
-      const pin = $('codeInput').value.trim().toUpperCase();
-      if (/^[A-Z2-9]{4}$/.test(pin)) { setLink('joining…'); link.join(pin); }
-      else $('joinMsg').textContent = 'Enter the 4-letter code on the TV screen.';
-    };
-    $('scanBtn').onclick = () => scanTV(link);
-    if (/^#trail:[A-Z2-9]{4}$/i.test(location.hash)) link.join(location.hash.slice(7).toUpperCase());
-  }
-  S.link = link;
-  link.onStatus((st) => {
-    if (st === 'connected') {
-      S.connected = true; setLink('tv linked', 'ok');
-      $('answerView').classList.add('hidden');
-      joinTV();
-      enterTracker();
-      // keep re-registering until the TV confirms with a lobby/hud
-      if (!S._joinRetry) S._joinRetry = setInterval(() => {
-        if (S.joinedConfirmed) { clearInterval(S._joinRetry); S._joinRetry = null; }
-        else send({ t: 'join', name: S.name });
-      }, 1500);
-    } else if (st === 'disconnected') {
-      S.connected = false; S.joined = false; S.joinedConfirmed = false; S.running = false; setLink('lost', 'bad');
-      bigmsg('LINK LOST');
-      $('joinCard').classList.remove('hidden'); $('gameUI').classList.add('hidden');
-      $('joinMsg').textContent = 'TV link lost — enter its code again.';
-    } else if (st === 'pairfail') {
-      setLink('bad code', 'bad');
-      $('joinMsg').textContent = 'Code not found — check the TV screen.';
-    } else if (st === 'netfail') {
-      setLink('offline', 'bad');
-      $('joinMsg').textContent = 'No internet — ask the TV for QR handshake mode.';
-    } else setLink('waiting');
-  });
-  link.onMessage(onMsg);
+function send(o) { if (S.link && S.connected) S.link.send(o); }
+function transient(txt, ms) {
+  const el = $('bigmsg'); el.textContent = txt || ''; el.classList.toggle('hidden', !txt);
+  S.msgUntil = txt ? now() + ms : 0;
 }
+function setSetup(txt, frac) {
+  S.setupBase = txt; S.setupFailed = false;
+  $('setupRow').classList.remove('hidden');
+  $('setupTxt').textContent = txt;
+  $('setupFill').style.background = 'var(--acc2)';
+  $('setupFill').style.transform = 'scaleX(' + Math.max(0.02, Math.min(1, frac)) + ')';
+}
+
+// ---------------------------------------------------------------- linking
+function initPhone() {
+  const link = S.link = createPhoneLink();
+  link.onStatus(onLinkStatus);
+  link.onMessage(onMsg);
+
+  $('nameInput').value = S.name;
+  $('joinBtn').onclick = () => joinRoom($('codeInput').value);
+  $('scanBtn').onclick = scanTV;
+  $('codeInput').addEventListener('input', () => { $('codeInput').value = normPin($('codeInput').value); });
+  $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom($('codeInput').value); });
+  $('linkPill').onclick = () => { if (S.connected || S.pin) leaveRoom(); };
+  $('changeBtn').onclick = leaveRoom;
+
+  if (window.isSecureContext === false && !trailIsLoop()) {
+    $('joinMsg').textContent = '⚠ camera needs https — open the GitHub Pages URL, not a local file.';
+  }
+  const fromUrl = pinFromText(location.hash) || pinFromText(location.search);
+  if (fromUrl) {
+    $('codeInput').value = fromUrl;
+    joinRoom(fromUrl);
+  } else if (trailIsLoop()) {
+    $('codeInput').value = 'LOOP';
+    joinRoom('LOOP');
+  }
+}
+
+function joinRoom(rawPin) {
+  const pin = normPin(rawPin);
+  if (!/^[A-Z2-9]{4}$/.test(pin)) { $('joinMsg').textContent = 'Enter the 4-letter code shown on the TV.'; return; }
+  S.pin = pin; S.joinRequested = true; S.joinBlocked = false; S.joinedConfirmed = false;
+  $('joinMsg').textContent = 'Looking for room ' + pin + '…';
+  setLink('connecting…');
+  S.link.connect(pin);
+}
+
+function leaveRoom() {
+  try { S.link.disconnect(); } catch {}
+  S.connected = false; S.joinRequested = false; S.joinedConfirmed = false; S.joinBlocked = false;
+  S.running = false; S.ready = false; S.calibPending = false; S.pin = null;
+  setLink('off');
+  $('joinMsg').textContent = 'The TV shows a 4-letter code — type it or scan it.';
+  showJoinCard();
+}
+
+function showJoinCard() {
+  $('joinCard').classList.remove('hidden');
+  $('gameUI').classList.add('hidden');
+  $('summary').classList.add('hidden');
+}
+function showTracker() {
+  $('joinCard').classList.add('hidden');
+  $('summary').classList.add('hidden');
+  $('gameUI').classList.remove('hidden');
+  requestWakeLock();
+}
+
+function sendJoin() {
+  S.name = ($('nameInput').value || '').trim().slice(0, 12) || S.name;
+  if (!trailIsLoop()) try { localStorage.setItem('trail.name', S.name); } catch {}
+  S.link.send({ t: 'join', cid: S.cid, name: S.name });
+}
+
+function onLinkStatus(st, why) {
+  if (st === 'connected') {
+    S.connected = true; S.joinedConfirmed = false;
+    setLink('tv linked', 'ok');
+    $('joinMsg').textContent = 'Linked — loading tracker…';
+    showTracker();
+    sendJoin();
+    // re-attach silently if we were already calibrated before a link blip
+    if (S.wasReady && S.calib && !S.running) { S.ready = true; send({ t: 'ready' }); paintStartBtn(); }
+    setupTracker();
+  } else if (st === 'reconnecting') {
+    S.connected = false; S.ready = false; S.running = false;
+    setLink('reconnecting…', 'bad');
+    if (!$('gameUI').classList.contains('hidden')) transient('LINK LOST\nRECONNECTING…', 2000);
+    log('link lost — reconnecting automatically…');
+  } else if (st === 'connecting' || st === 'retrying') {
+    setLink(st === 'retrying' ? 'retrying…' : 'connecting…', st === 'retrying' ? 'bad' : '');
+    if (S.joinRequested && !S.connected) {
+      $('joinMsg').textContent = st === 'retrying'
+        ? 'No answer from the room yet — is the TV on the same WiFi? Retrying…'
+        : 'Looking for the TV room…';
+    }
+  } else if (st === 'pairfail') {
+    S.connected = false; S.joinRequested = false;
+    setLink('bad code', 'bad');
+    showJoinCard();
+    $('joinMsg').textContent = why === 'bad-code' ? 'That code is not valid — it is 4 letters (no 0/1).'
+      : 'Code not found — check the TV screen (it may show a new code).';
+  } else if (st === 'timeout') {
+    S.connected = false; S.joinRequested = false;
+    setLink('no route', 'bad');
+    showJoinCard();
+    $('joinMsg').textContent = 'Found the TV but could not reach it. Put both devices on the same WiFi and tap JOIN again.';
+  } else if (st === 'disconnected') {
+    S.connected = false; S.joinRequested = false; S.running = false; S.ready = false;
+    setLink('lost', 'bad');
+    showJoinCard();
+    $('joinMsg').textContent = 'TV link lost — check the TV, then enter its code again.';
+  } else if (st === 'netfail') {
+    S.connected = false; S.joinRequested = false;
+    setLink('offline', 'bad');
+    showJoinCard();
+    $('joinMsg').textContent = 'No internet / unsupported browser — the first handshake needs internet. Check WiFi and tap JOIN again.';
+  }
+}
+
 function onMsg(m) {
+  if (!m || !m.t) return;
   switch (m.t) {
-    case 'hud': S.joinedConfirmed = true; paintHud(m); break;
-    case 'over': S.joinedConfirmed = true; showSummary(m); break;
+    case 'welcome':
+      S.joinedConfirmed = true; S.tvState = m.state; S.roundLen = m.roundLen || 0;
+      break;
     case 'lobby':
       S.joinedConfirmed = true;
-      if (!S.running) bigmsg('IN LOBBY\n' + (m.players || []).map((p) => p.name).join(' · ') + '\nWAITING FOR TV…');
+      if (S.tvState !== 'run') S.tvState = 'lobby';
+      S.roster = Array.isArray(m.players) ? m.players : [];
+      paintRoster();
       break;
-    case 'full': $('joinMsg').textContent = 'Room is full (max 8 players).'; setLink('room full', 'bad'); break;
-    case 'countdown': bigmsg(m.v > 0 ? String(m.v) : 'GO!'); if (m.v === 0) setTimeout(() => bigmsg(''), 900); break;
-    case 'started': S.running = true; startLoop(); break;
-    case 'stopped': S.running = false; break;
-    case 'pong': send({ t: 'lat', v: Math.max(0, (performance.now() - m.ts) / 2) }); break;
+    case 'countdown':
+      S.joinedConfirmed = true; S.tvState = 'count';
+      $('summary').classList.add('hidden'); $('gameUI').classList.remove('hidden');
+      transient(m.v > 0 ? String(m.v) : 'GO!', 1150);
+      // late joiner: calibrate automatically during the 3-2-1 so they can play
+      if (!MODE.fake && S.trackerReady && !S.calib && !S.calibPending && !S.running) beginCalibration();
+      break;
+    case 'started':
+      S.joinedConfirmed = true; S.tvState = 'run';
+      S.running = true; S.ready = false; S.wasReady = false; S.calibPending = false; S.msgUntil = 0;
+      transient('GO!', 850);
+      log('GO! squat · jump · lean · punch');
+      paintStartBtn();
+      break;
+    case 'over':
+      S.joinedConfirmed = true; S.tvState = 'over';
+      S.running = false; S.ready = false; S.wasReady = false; S.calibPending = false;
+      showSummary(m);
+      break;
+    case 'stopped':
+      S.running = false; paintStartBtn();
+      break;
+    case 'hud':
+      S.joinedConfirmed = true; paintHud(m);
+      break;
+    case 'full':
+      S.joinedConfirmed = true; S.joinBlocked = true; S.connected = false;
+      setLink('room full', 'bad');
+      $('joinMsg').textContent = 'Room is full (max 8 phones).';
+      showJoinCard();
+      break;
   }
 }
-function joinTV() {
-  if (S.joined || !S.connected) return;
-  S.joined = true;
-  S.name = ($('nameInput').value || '').trim().slice(0, 12) || S.name;
-  try { localStorage.setItem('trail.name', S.name); } catch {}
-  send({ t: 'join', name: S.name });
-}
 
-// scan TV's offer QR with the rear camera
-async function scanTV(link) {
+// keep re-asking until the TV confirms us (join messages can race the TV's setup)
+setInterval(() => {
+  if (S.connected && !S.joinedConfirmed && S.joinRequested && !S.joinBlocked) sendJoin();
+}, 1200);
+
+// ---------------------------------------------------------------- scan TV QR
+async function scanTV() {
   $('scanView').classList.remove('hidden');
   $('scanHint').textContent = 'align the TV\u2019s QR inside the frame';
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-  } catch (err) {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  } catch {
     $('scanView').classList.add('hidden');
-    $('joinMsg').textContent = 'Camera blocked — allow camera access for this page (needs https or localhost).';
+    $('joinMsg').textContent = 'Camera blocked — allow camera access for this page, or type the code.';
     return;
   }
-  const v = $('scanVideo'); v.srcObject = stream; await v.play();
-  let stopped = false;
-  $('scanCancel').onclick = () => { stopped = true; };
-  await new Promise((resolve) => {
-    const sc = new Scanner(v);
-    sc.start(async (codeText) => {
-      if (stopped) { sc.stop(); resolve(); return; }
-      const txt = String(codeText).trim();
-      if (/^trail:[A-Z2-9]{4}$/i.test(txt)) {                    // TV's PIN QR — one scan, done
-        sc.stop(); resolve();
-        const pin = txt.slice(6).toUpperCase();
-        $('scanHint').textContent = 'joining ' + pin + '…';
-        stream.getTracks().forEach((t) => t.stop());
-        $('scanView').classList.add('hidden');
-        if (link.join) { setLink('joining…'); link.join(pin); }
-        else $('joinMsg').textContent = 'Enter the code manually: ' + pin;
-        return;
-      }
-      try { await decodeCode(txt); } catch { return; }           // not ours — keep scanning
-      sc.stop();
-      $('scanHint').textContent = 'got it — building link…';
-      const answerCode = await link.answerOffer(txt);
-      stream.getTracks().forEach((t) => t.stop());              // free the camera
-      await showAnswer(answerCode);
-      resolve();
-    });
+  const v = $('scanVideo'); v.srcObject = stream;
+  try { await v.play(); } catch {}
+  let done = false;
+  const sc = new Scanner(v);
+  const finish = () => { done = true; sc.stop(); stream.getTracks().forEach((t) => t.stop()); $('scanView').classList.add('hidden'); };
+  $('scanCancel').onclick = finish;
+  sc.start((codeText) => {
+    if (done) return;
+    const pin = pinFromText(codeText);
+    if (!pin) return;
+    finish();
+    $('codeInput').value = pin;
+    joinRoom(pin);
   });
-  stream.getTracks().forEach((t) => t.stop());
-  $('scanView').classList.add('hidden');
 }
 
-async function showAnswer(answerCode) {
-  $('answerView').classList.remove('hidden');
-  renderQR($('answerQR'), answerCode, Math.min(window.innerWidth * 0.86, 340));
-  $('answerText').value = answerCode;
-  $('answerDone').onclick = () => $('answerView').classList.add('hidden');
+// ---------------------------------------------------------------- tracker setup
+function humanErr(err) {
+  if (!err) return 'unknown error';
+  if (err.name === 'NotAllowedError') return 'camera permission denied — allow camera for this site, then retry';
+  if (err.name === 'NotFoundError') return 'no front camera found';
+  if (err.name === 'NotReadableError') return 'camera is busy in another app — close it, then retry';
+  return err.message || String(err);
+}
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const t = setTimeout(() => { if (!done) { done = true; reject(new Error(label)); } }, ms);
+    Promise.resolve(promise).then(
+      (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+      (e) => { if (!done) { done = true; clearTimeout(t); reject(e); } });
+  });
+}
+function waitFor(cond, ms, label) {
+  return new Promise((resolve, reject) => {
+    const t0 = now();
+    const tick = () => {
+      if (cond()) return resolve();
+      if (now() - t0 > ms) return reject(new Error(label));
+      setTimeout(tick, 60);
+    };
+    tick();
+  });
+}
+function gumWithTimeout(constraints, ms, label) {
+  const p = navigator.mediaDevices.getUserMedia(constraints);
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const t = setTimeout(() => {
+      if (done) return; done = true;
+      reject(new Error(label));
+      p.then((s) => s.getTracks().forEach((tr) => tr.stop())).catch(() => {});   // don't leak a late stream
+    }, ms);
+    p.then((s) => { if (done) s.getTracks().forEach((tr) => tr.stop()); else { done = true; clearTimeout(t); resolve(s); } },
+           (e) => { if (!done) { done = true; clearTimeout(t); reject(e); } });
+  });
 }
 
-// ---------------------------------------------------------------- tracker
-async function enterTracker() {
-  if (!$('gameUI').classList.contains('hidden')) return;   // already in
-  $('joinCard').classList.add('hidden');
-  $('summary').classList.add('hidden');
-  $('gameUI').classList.remove('hidden');
-  if (MODE.fake) { startLoop(); return; }                  // synthetic stream, no camera
-  if (S.video && S.video.srcObject) { startLoop(); return; } // camera already live (relink)
-  $('startBtn').textContent = 'WAIT…';
-  try {
-    setSetup('① camera…', 0.04);
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
-      audio: false,
-    });
-    const v = $('video'); v.srcObject = stream; S.video = v;
-    await v.play();
-    await waitVideo(v);
-    setSetup('① camera ✓', 0.10);
-    if (!S.detector) {
-      setSetup('② pose model · one-time ~6 MB, cached forever', 0.12);
-      const t0 = performance.now();
-      await tf.setBackend('webgl'); await tf.ready();
-      await prefetchModel((frac, txt) => setSetup(txt, 0.12 + frac * 0.83));
-      setSetup('③ starting model…', 0.97);
-      S.detector = await poseDetection.createDetector(
-        poseDetection.SupportedModels.MoveNet,
-        { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
-          modelUrl: 'models/movenet-lightning/model.json', enableSmoothing: true });
-      await S.detector.estimatePoses(v);   // shader warm-up
-      if (performance.now() - t0 < 400) setSetup('② model cached ✓', 1);
+async function openCamera() {
+  if (MODE.nocam) throw new Error('camera disabled by test flag (nocam)');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('camera API unavailable — open this page over https');
+  if (S.stream && S.stream.active && S.video && S.video.srcObject) return;
+  const tries = [
+    { video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }, audio: false },
+    { video: { facingMode: 'user' }, audio: false },
+    { video: true, audio: false },
+  ];
+  let lastErr = null;
+  for (const c of tries) {
+    try { S.stream = await gumWithTimeout(c, 30000, 'camera permission timed out — allow camera, then retry'); break; }
+    catch (e) {
+      lastErr = e;
+      if (['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(e.name)) break;
+      if (/timed out/.test(e.message || '')) break;     // don't stack permission prompts
     }
-    setTimeout(() => $('setupRow').classList.add('hidden'), 700);
-    $('startBtn').textContent = 'START';
-    log('ready · stand ~2 m back, full body in frame');
-    requestWakeLock();
-    bigmsg('READY\nPRESS START, STAND STILL');
-    startLoop();
-  } catch (err) {
-    console.error(err);
-    log('setup failed: ' + (err && err.message || err));
-    setSetup('setup failed: ' + (err && err.message || err), 0);
-    bigmsg(err && err.name === 'NotAllowedError' ? 'CAMERA PERMISSION\nDENIED'
-      : /fetch|network|download/i.test(String(err && err.message)) ? 'MODEL DOWNLOAD FAILED\nneeds internet ONCE' : 'SETUP FAILED');
   }
+  if (!S.stream) throw lastErr || new Error('camera unavailable');
+  const v = S.video = $('video');
+  v.srcObject = S.stream; v.muted = true; v.playsInline = true;
+  try { await withTimeout(v.play(), 8000, 'camera preview did not start'); } catch (e) { if (e.name !== 'AbortError') throw e; }
+  await waitFor(() => v.readyState >= 2 && v.videoWidth > 0, 10000, 'camera preview stalled — close other camera apps, then retry');
 }
 
-/* stream the model files once with real progress — warms the SW/HTTP cache,
- * so createDetector afterwards loads instantly and works offline forever */
+/* model files streamed once with real progress; HTTP + SW cache make it
+ * instant forever after. Stall watchdog: 15s without bytes → abort + retry. */
 const MODEL_FILES = [
   ['models/movenet-lightning/model.json', 168013],
   ['models/movenet-lightning/group1-shard1of2.bin', 4194304],
@@ -365,49 +480,161 @@ async function prefetchModel(onProgress) {
   const total = MODEL_FILES.reduce((a, f) => a + f[1], 0);
   let cum = 0;
   for (const [file, size] of MODEL_FILES) {
-    const res = await fetch(file);
-    if (!res.ok) throw new Error('model download failed: ' + res.status);
-    const reader = res.body.getReader();
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      got += value.length;
-      onProgress(Math.min(0.99, (cum + got) / total),
-        `② pose model ${((cum + got) / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB · one-time only`);
+    const url = new URL(file, location.href).href;
+    let lastErr = null, ok = false;
+    for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+      try {
+        if (attempt > 1) onProgress(cum / total, '② retry ' + attempt + '/3 · ' + file.split('/').pop());
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('http ' + res.status);
+        const reader = res.body.getReader();
+        let got = 0, stall = false;
+        let armed = setTimeout(() => { stall = true; try { reader.cancel(); } catch {} }, 15000);
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (stall) throw new Error('stalled — no data for 15s');
+          clearTimeout(armed); armed = setTimeout(() => { stall = true; try { reader.cancel(); } catch {} }, 15000);
+          got += value.length;
+          onProgress(Math.min(0.99, (cum + got) / total),
+            '② pose model ' + ((cum + got) / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB · one-time only');
+        }
+        clearTimeout(armed);
+        if (stall) throw new Error('stalled — no data for 15s');
+        ok = true;
+      } catch (e) {
+        lastErr = e;
+        await sleep(700 * attempt);
+      }
     }
-    cum += size;   // snap to true uncompressed total (fetch counts compressed bytes)
+    if (!ok) throw new Error('model download failed: ' + ((lastErr && lastErr.message) || lastErr));
+    cum += size;                                   // snap to the real uncompressed total
   }
   onProgress(1, '② pose model ✓');
 }
-function setSetup(txt, frac) {
-  $('setupRow').classList.remove('hidden');
-  $('setupTxt').textContent = txt;
-  $('setupFill').style.transform = `scaleX(${Math.max(0.02, Math.min(1, frac))})`;
-}
-function waitVideo(v) { return new Promise(r => { if (v.videoWidth) return r(); v.onloadedmetadata = () => r(); }); }
 
+async function setupModel() {
+  if (S.detector) return;
+  if (typeof tf === 'undefined' || typeof poseDetection === 'undefined') throw new Error('pose libraries did not load — check internet, then tap RETRY SETUP');
+  setSetup('② pose model · one-time ~6 MB, cached forever', 0.12);
+  await prefetchModel((frac, txt) => setSetup(txt, 0.12 + frac * 0.48));
+
+  let lastErr = null;
+  for (const backend of ['webgl', 'cpu']) {
+    let det = null;
+    try {
+      setSetup('③ graphics (' + backend + ')…', 0.62);
+      let ok;
+      if (backend === 'webgl') {
+        ok = await withTimeout(Promise.resolve(tf.setBackend('webgl')).then((r) => tf.ready().then(() => r)), 8000, 'webgl init timed out');
+      } else {
+        ok = await withTimeout(Promise.resolve(tf.setBackend('cpu')).then((r) => tf.ready().then(() => r)), 15000, 'cpu init timed out');
+      }
+      if (!ok) throw new Error(backend + ' backend unavailable');
+      S.backend = tf.getBackend();
+      const modelUrl = new URL('models/movenet-lightning/model.json', location.href).href;
+      setSetup('③ starting pose model (' + S.backend + ') — compiles shaders, can take 10-30s', 0.68);
+      det = await withTimeout(poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, {
+        modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
+        modelUrl, enableSmoothing: true,
+      }), backend === 'webgl' ? 40000 : 60000, 'model creation timed out');
+      setSetup('③ warming up (' + S.backend + ')…', 0.86);
+      const c = document.createElement('canvas'); c.width = 192; c.height = 192;
+      const g = c.getContext('2d'); g.fillStyle = '#202830'; g.fillRect(0, 0, 192, 192);
+      await withTimeout(det.estimatePoses(c), backend === 'webgl' ? 35000 : 60000, 'model warm-up timed out');
+      S.detector = det;
+      setSetup('④ tracker ready ✓ · ' + S.backend, 1);
+      return;
+    } catch (e) {
+      lastErr = e;
+      console.warn('[trail] backend ' + backend + ' failed:', e);
+      try { det && det.dispose && det.dispose(); } catch {}
+      if (backend === 'webgl') setSetup('③ WebGL failed — falling back to CPU (slower, still works)', 0.66);
+    }
+  }
+  throw new Error('pose model failed to start: ' + ((lastErr && lastErr.message) || lastErr || 'unknown'));
+}
+
+function setupTracker() {
+  if (MODE.fake) { startFake(); return; }
+  if (S.trackerReady) { paintStartBtn(); if (!S.loopStarted) startInferLoop(); return; }
+  if (S.setupPromise) return S.setupPromise;
+  S.setupBusy = true; S.setupFailed = false;
+  S.setupStart = now();
+  paintStartBtn();
+  S.setupPromise = (async () => {
+    try {
+      setSetup('① camera… allow camera if asked', 0.04);
+      await openCamera();
+      setSetup('① camera ✓', 0.10);
+      await setupModel();
+      S.trackerReady = true; S.setupFailed = false;
+      setTimeout(() => { if (S.trackerReady) $('setupRow').classList.add('hidden'); }, 800);
+      log('ready · stand ~2 m back, full body in frame');
+      paintStartBtn();
+      startInferLoop();
+    } catch (err) {
+      console.error('[trail] setup failed', err);
+      S.trackerReady = false; S.setupFailed = true;
+      S.setupBase = '✗ ' + humanErr(err) + ' — tap RETRY SETUP';
+      $('setupRow').classList.remove('hidden');
+      $('setupTxt').textContent = S.setupBase;
+      $('setupFill').style.background = 'var(--bad)';
+      $('setupFill').style.transform = 'scaleX(0.02)';
+      log('setup failed: ' + humanErr(err));
+      paintStartBtn();
+    } finally {
+      S.setupBusy = false; S.setupPromise = null;
+    }
+  })();
+  return S.setupPromise;
+}
+
+function paintStartBtn() {
+  const b = $('startBtn'), rb = $('recalBtn'), sb = $('stopBtn');
+  const trk = MODE.fake || S.trackerReady;
+  let txt, dis;
+  if (!trk) { dis = !S.setupFailed; txt = S.setupFailed ? 'RETRY SETUP' : 'WAIT…'; }
+  else if (S.calibPending) { dis = true; txt = 'CALIBRATING…'; }
+  else if (S.running) { dis = true; txt = 'PLAYING'; }
+  else if (S.ready) { dis = true; txt = 'READY ✓'; }
+  else { dis = false; txt = 'START'; }
+  b.disabled = dis; b.textContent = txt;
+  rb.disabled = !trk || S.running || S.ready || S.calibPending;
+  sb.disabled = !(S.running && trk);
+  rb.style.opacity = rb.disabled ? 0.4 : 1;
+  sb.style.opacity = sb.disabled ? 0.4 : 1;
+}
+
+// ---------------------------------------------------------------- wake lock
+let wakeLock = null;
 async function requestWakeLock() {
   try {
-    if ('wakeLock' in navigator) {
-      await navigator.wakeLock.request('screen');
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {});
-      });
-    }
+    if (!('wakeLock' in navigator)) return;
+    if (wakeLock && !wakeLock.released) return;
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
   } catch {}
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) requestWakeLock(); });
 
 // ---------------------------------------------------------------- pose → signals
-const KP = { LS:'left_shoulder', RS:'right_shoulder', LH:'left_hip', RH:'right_hip',
-             LW:'left_wrist', RW:'right_wrist', LA:'left_ankle', RA:'right_ankle' };
+// Lane hysteresis — identical rule on the TV (game.js nextLane): enter a side
+// lane once |x| passes 0.32, stay there until it falls back under 0.14.
+function nextLaneX(cur, x) {
+  x = Number(x) || 0;
+  if (cur === 0) return x >= 0.32 ? 1 : x <= -0.32 ? -1 : 0;
+  if (cur > 0) return x <= -0.32 ? -1 : x <= 0.14 ? 0 : 1;
+  return x >= 0.32 ? 1 : x >= -0.14 ? 0 : -1;
+}
 
 function derive(pose) {
   let dy = 0, x = 0, present = 0;
-  if (pose) {
-    const g = (n) => pose.keypoints.find(k => k.name === n);
-    const ls = g(KP.LS), rs = g(KP.RS), lh = g(KP.LH), rh = g(KP.RH), lw = g(KP.LW), rw = g(KP.RW),
-          la = g(KP.LA), ra = g(KP.RA);
+  if (pose && pose.keypoints) {
+    const k = {};
+    for (const q of pose.keypoints) k[q.name] = q;
+    const ls = k.left_shoulder, rs = k.right_shoulder, lh = k.left_hip, rh = k.right_hip,
+          lw = k.left_wrist, rw = k.right_wrist, la = k.left_ankle, ra = k.right_ankle;
     const conf = ((ls && ls.score) || 0) + ((rs && rs.score) || 0) + ((lh && lh.score) || 0) + ((rh && rh.score) || 0);
     present = conf / 4 > 0.30 ? 1 : 0;
     if (present) {
@@ -415,18 +642,22 @@ function derive(pose) {
       const torso = Math.max(30, Math.hypot(shX - (lh.x + rh.x) / 2, ((ls.y + rs.y) / 2) - hipY));
       if (S.calib) {
         dy = (hipY - S.calib.hipY) / S.calib.torso;      // + squat · − jump
-        x  = (S.calib.shX - shX) / S.calib.torso;        // + user's right
+        // shoulder centre vs calibrated centre, in torso lengths → distance
+        // independent. calib.flip is +1 for a normal (unmirrored) frame and
+        // −1 if the device feeds us a mirrored frame, so +x is ALWAYS the
+        // player's right, whichever way the camera image is oriented.
+        x = S.calib.flip * (S.calib.shX - shX) / S.calib.torso;
       }
-      const now = performance.now();
-      if (now > S.punchLock) {
-        const reachL = ls && lw ? Math.hypot(lw.x - ls.x, lw.y - ls.y) / torso : 0;
-        const reachR = rs && rw ? Math.hypot(rw.x - rs.x, rw.y - rs.y) / torso : 0;
-        const hand = reachL > 1.12 ? [lw, 0] : reachR > 1.12 ? [rw, 1] : null;
-        if (hand) { S.punches++; S.punchLock = now + 380; }
+      const t = now();
+      if (S.calib && t > S.punchLock) {
+        const reachL = lw ? Math.hypot(lw.x - ls.x, lw.y - ls.y) / torso : 0;
+        const reachR = rw ? Math.hypot(rw.x - rs.x, rw.y - rs.y) / torso : 0;
+        if (reachL > 1.12) { S.punches++; S.punchLock = t + 380; S.lastPunchHand = 0; }
+        else if (reachR > 1.12) { S.punches++; S.punchLock = t + 380; S.lastPunchHand = 1; }
       }
-      const vw = S.video.videoWidth || 320;
-      if (lw) S.hands[0] = [1 - lw.x / vw, lw.y / (S.video.videoHeight || 240)];
-      if (rw) S.hands[1] = [1 - rw.x / vw, rw.y / (S.video.videoHeight || 240)];
+      const vw = (S.video && S.video.videoWidth) || 320, vh = (S.video && S.video.videoHeight) || 240;
+      if (lw) S.hands[0] = [1 - lw.x / vw, lw.y / vh];
+      if (rw) S.hands[1] = [1 - rw.x / vw, rw.y / vh];
       if (S.calib) {
         for (const [f, i] of [[la, 0], [ra, 1]]) {
           if (!f) continue;
@@ -435,9 +666,10 @@ function derive(pose) {
           else if (S.stepState[i] === 1 && raise < 0.06) S.stepState[i] = 0;
         }
       }
-      const a = 0.45;
+      const a = 0.45;                       // light EMA: steady, still responsive
       S.dy = S.dy * (1 - a) + dy * a;
-      S.x  = S.x  * (1 - a) + x  * a;
+      S.x = S.x * (1 - a) + x * a;
+      S.leanLane = nextLaneX(S.leanLane || 0, S.x);
     } else { S.dy *= 0.8; S.x *= 0.8; }
   }
   S.pose = present;
@@ -447,8 +679,8 @@ function drawSkel(pose) {
   const c = $('skel'), ctx = c.getContext('2d');
   const W = c.width = c.clientWidth * 2, H = c.height = c.clientHeight * 2;
   ctx.clearRect(0, 0, W, H);
-  if (!pose) return;
-  const vw = S.video.videoWidth || 320, vh = S.video.videoHeight || 240;
+  if (!pose || !pose.keypoints) return;
+  const vw = (S.video && S.video.videoWidth) || 320, vh = (S.video && S.video.videoHeight) || 240;
   const scale = Math.max(W / vw, H / vh);
   const ox = (W - vw * scale) / 2, oy = (H - vh * scale) / 2;
   const P = {};
@@ -456,150 +688,252 @@ function drawSkel(pose) {
     if (k.score < 0.3) continue;
     P[k.name] = { x: W - (k.x * scale + ox), y: k.y * scale + oy };
   }
-  const bones = [['left_shoulder','right_shoulder'],['left_shoulder','left_hip'],['right_shoulder','right_hip'],
-    ['left_hip','right_hip'],['left_shoulder','left_elbow'],['left_elbow','left_wrist'],
-    ['right_shoulder','right_elbow'],['right_elbow','right_wrist'],['left_hip','left_knee'],
-    ['left_knee','left_ankle'],['right_hip','right_knee'],['right_knee','right_ankle']];
+  const bones = [['left_shoulder', 'right_shoulder'], ['left_shoulder', 'left_hip'], ['right_shoulder', 'right_hip'],
+    ['left_hip', 'right_hip'], ['left_shoulder', 'left_elbow'], ['left_elbow', 'left_wrist'],
+    ['right_shoulder', 'right_elbow'], ['right_elbow', 'right_wrist'], ['left_hip', 'left_knee'],
+    ['left_knee', 'left_ankle'], ['right_hip', 'right_knee'], ['right_knee', 'right_ankle']];
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(55,240,162,.9)';
   for (const [a, b] of bones) if (P[a] && P[b]) { ctx.beginPath(); ctx.moveTo(P[a].x, P[a].y); ctx.lineTo(P[b].x, P[b].y); ctx.stroke(); }
   ctx.fillStyle = '#19c8ff';
   for (const k in P) { ctx.beginPath(); ctx.arc(P[k].x, P[k].y, 3, 0, 7); ctx.fill(); }
 }
 
-// ---------------------------------------------------------------- loops
-function startLoop() { if (!S.loop) { S.loop = true; MODE.fake ? fakeLoop() : inferLoop(); } }
+function paintBars() {
+  $('fillPose').style.transform = 'scaleX(' + (S.pose ? 1 : 0) + ')';
+  $('fillSq').style.transform = 'scaleX(' + Math.min(1, Math.max(0, S.dy / 0.7)) + ')';
+  const lane = S.leanLane || 0;
+  for (const z of document.querySelectorAll('#leanLanes .lz')) z.classList.toggle('on', (+z.getAttribute('data-z')) === lane);
+  $('numSq').textContent = S.dy.toFixed(2);
+  $('numX').textContent = (S.x >= 0 ? '+' : '') + S.x.toFixed(2);
+  $('numPose').textContent = Math.round(S.pose * 100) + '%';
+}
+
+// ---------------------------------------------------------------- inference loop
+function startInferLoop() {
+  if (S.loopStarted) return;
+  S.loopStarted = true;
+  inferLoop();
+}
 async function inferLoop() {
-  while (S.loop) {
-    if (!S.detector || !S.video || S.video.readyState < 2 || document.hidden) { await sleep(120); continue; }
-    const t0 = performance.now();
-    let poses = [];
-    try { poses = await S.detector.estimatePoses(S.video); } catch { await sleep(250); continue; }
-    const dt = performance.now() - t0;
-    S.fps = S.fps * 0.9 + (1000 / Math.max(dt, 1)) * 0.1;
-    derive(poses[0]);
-    drawSkel(poses[0]);
+  while (S.loopStarted) {
+    const v = S.video;
+    const hiddenByUI = !$('summary').classList.contains('hidden');
+    if (document.hidden || hiddenByUI || !S.detector || !v || v.readyState < 2 || !v.videoWidth) { await sleep(100); continue; }
+    const t0 = now();
+    let pose = null;
+    try {
+      const poses = await S.detector.estimatePoses(v, { maxPoses: 1, flipHorizontal: false });
+      pose = poses && poses[0];
+      if (S.inferErr >= 30) {   // recovered after a failure streak
+        S.trackerReady = true; S.setupFailed = false;
+        $('setupRow').classList.add('hidden');
+        log('pose model recovered ✓');
+        paintStartBtn();
+      }
+      S.inferErr = 0;
+    } catch (e) {
+      S.inferErr++;
+      if (S.inferErr === 1) console.warn('[trail] estimatePoses failed:', e);
+      if (S.inferErr === 30) { S.setupFailed = true; S.setupBase = '✗ pose model keeps failing — tap RETRY SETUP'; $('setupRow').classList.remove('hidden'); $('setupTxt').textContent = S.setupBase; S.trackerReady = false; paintStartBtn(); }
+      await sleep(150); continue;
+    }
+    if (S.inferErr > 0 && S.inferErr < 30) S.inferErr = 0;
+    S.inferMs = now() - t0;
+    S.fps = S.fps * 0.9 + (1000 / Math.max(S.inferMs, 16)) * 0.1;
+    sampleCalibration(pose);
+    derive(pose);
+    drawSkel(pose);
     paintBars();
-    sendPose(dt);
+    sendPose();
+    await new Promise((r) => requestAnimationFrame(r));
   }
 }
-async function fakeLoop() {
-  log('fake pose stream running');
-  S.calib = { hipY: 100, shX: 160, torso: 120, ankY: [200, 200] };
-  await sleep(1200);
-  send({ t: 'ready' });
-  await sleep(2600);
-  let last = performance.now();
-  while (S.loop) {
-    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-    S.fakeT += dt;
-    const t = S.fakeT;
-    const cyc = Math.sin(t * 1.5);                       // squat cycles
-    S.dy = Math.max(0, cyc) * 0.62 - (cyc < -0.75 ? 0.38 : 0);
-    S.x = Math.sin(t * 0.4) * 0.55;
-    S.pose = 1;
-    S.steps += (Math.floor(t * 3) - Math.floor((t - dt) * 3)) > 0 ? 1 : 0;
-    if (Math.floor(t / 2.4) !== Math.floor((t - dt) / 2.4)) { S.punches++; S.hands[0] = [0.5, 0.30]; }
-    sendPose(dt * 1000);
-    await sleep(33);
-  }
-}
-function sendPose(dtMs) {
-  const now = performance.now();
-  if (!(S.pose || now - S.lastSend > 400)) return;
-  S.lastSend = now;
-  send({ t: 'p', p: S.pose, d: +S.dy.toFixed(3), x: +S.x.toFixed(3),
-         hl: S.hands[0].map(v => +v.toFixed(3)), hr: S.hands[1].map(v => +v.toFixed(3)),
-         pc: S.punches, sc: S.steps, f: Math.round(S.fps) });
-  if (S.connected && now > (S.pingDue || 0)) { S.pingDue = now + 2000; send({ t: 'ping', ts: now }); }
+
+function sendPose() {
+  if (!S.connected) return;
+  const t = now();
+  if (!(S.pose || t - S.lastSendAt > 400)) return;
+  if (t - S.lastSendAt < 28) return;
+  S.lastSendAt = t;
+  S.link.send({ t: 'p', p: S.pose, d: +S.dy.toFixed(3), x: +S.x.toFixed(3),
+    hl: S.hands[0].map((n) => +n.toFixed(3)), hr: S.hands[1].map((n) => +n.toFixed(3)),
+    ph: S.lastPunchHand, pc: S.punches, sc: S.steps, f: Math.round(S.fps) });
 }
 
 // ---------------------------------------------------------------- calibration
-function calibrate() {
-  return new Promise((resolve) => {
-    const need = 40; let got = 0;
-    const acc = { hipY: 0, shX: 0, ankY: [0, 0], torso: 0, ankOk: [0, 0] };
-    bigmsg('CALIBRATING…\nSTAND STILL, FACE PHONE');
-    const tick = async () => {
-      if (MODE.fake) { bigmsg('CALIBRATED ✓'); setTimeout(() => bigmsg(''), 700); return resolve(); }
-      if (!S.pose || !S.detector) { setTimeout(tick, 150); return; }
-      let poses; try { poses = await S.detector.estimatePoses(S.video); } catch { setTimeout(tick, 150); return; }
-      const kp = {}; for (const k of poses[0].keypoints) kp[k.name] = k;
-      if ((kp.left_shoulder && kp.left_shoulder.score || 0) < 0.4) { setTimeout(tick, 150); return; }
-      const shX = (kp.left_shoulder.x + kp.right_shoulder.x) / 2;
-      const hipX = (kp.left_hip.x + kp.right_hip.x) / 2;
-      const hipY = (kp.left_hip.y + kp.right_hip.y) / 2;
-      const shY = (kp.left_shoulder.y + kp.right_shoulder.y) / 2;
-      const torso = Math.max(30, Math.hypot(shX - hipX, shY - hipY));
-      acc.hipY += hipY; acc.shX += shX; acc.torso += torso; got++;
-      for (const [n, i] of [['left_ankle', 0], ['right_ankle', 1]])
-        if (kp[n] && kp[n].score > 0.3) { acc.ankY[i] += kp[n].y; acc.ankOk[i]++; }
-      if (got < need) { setTimeout(tick, 18); return; }
-      S.calib = {
-        hipY: acc.hipY / got, shX: acc.shX / got, torso: acc.torso / got,
-        ankY: [acc.ankY[0] / (acc.ankOk[0] || 1), acc.ankY[1] / (acc.ankOk[1] || 1)],
-      };
-      S.punches = 0; S.steps = 0;
-      bigmsg('CALIBRATED ✓');
-      setTimeout(() => bigmsg(''), 700);
-      resolve();
-    };
-    setTimeout(tick, 250);
-  });
+function beginCalibration() {
+  S.ready = false; S.calibPending = true;
+  S.calibSamples = { hipY: 0, shX: 0, torso: 0, n: 0, ori: 0, ankY: [0, 0], ankN: [0, 0] };
+  S.msgUntil = 0;
+  log('stand still, full body in frame — calibrating…');
+  paintStartBtn();
+}
+function sampleCalibration(pose) {
+  if (!S.calibPending || !pose || !pose.keypoints || !S.calibSamples) return;
+  const k = {}; for (const q of pose.keypoints) k[q.name] = q;
+  const ls = k.left_shoulder, rs = k.right_shoulder, lh = k.left_hip, rh = k.right_hip;
+  const conf = Math.min((ls && ls.score) || 0, (rs && rs.score) || 0, (lh && lh.score) || 0, (rh && rh.score) || 0);
+  if (conf < 0.35) return;
+  const shX = (ls.x + rs.x) / 2, shY = (ls.y + rs.y) / 2, hipX = (lh.x + rh.x) / 2, hipY = (lh.y + rh.y) / 2;
+  const torso = Math.hypot(shX - hipX, shY - hipY);
+  if (torso < 25) return;
+  const a = S.calibSamples;
+  a.hipY += hipY; a.shX += shX; a.torso += torso; a.n++;
+  a.ori += (ls.x - rs.x);
+  for (const [n, i] of [['left_ankle', 0], ['right_ankle', 1]]) {
+    if (k[n] && k[n].score > 0.3) { a.ankY[i] += k[n].y; a.ankN[i]++; }
+  }
+  if (a.n < 24) return;
+  S.calib = { hipY: a.hipY / a.n, shX: a.shX / a.n, torso: a.torso / a.n,
+    flip: (a.ori / a.n) >= 0 ? 1 : -1,     // unmirrored frame → left_shoulder sits at higher x
+    ankY: [a.ankY[0] / (a.ankN[0] || 1), a.ankY[1] / (a.ankN[1] || 1)] };
+  S.calibPending = false; S.calibSamples = null;
+  S.dy = 0; S.x = 0; S.leanLane = 0; S.punches = 0; S.steps = 0; S.stepState = [0, 0]; S.punchLock = 0;
+  S.ready = true; S.wasReady = true;
+  send({ t: 'ready' });
+  transient('CALIBRATED ✓', 900);
+  log('calibrated — ready! waiting for TV / other players…');
+  paintStartBtn();
+}
+
+// ---------------------------------------------------------------- fake mode (tests)
+function startFake() {
+  if (S._fake) return; S._fake = true;
+  S.trackerReady = true; S.setupFailed = false;
+  $('setupRow').classList.add('hidden');
+  paintStartBtn();
+  log('TEST MODE · synthetic pose stream');
+  fakeLoop();
+}
+async function fakeLoop() {
+  setTimeout(() => {
+    if (S.connected && !S.ready && !S.running) {
+      if (!S.calib) S.calib = { hipY: 100, shX: 160, torso: 120, flip: 1, ankY: [200, 200] };
+      S.calibPending = false; S.ready = true; S.wasReady = true;
+      send({ t: 'ready' });
+      paintStartBtn();
+      transient('READY ✓', 800);
+    }
+  }, 1500);
+  let last = now();
+  while (true) {
+    await sleep(33);
+    const t = now(), dt = Math.min(0.1, (t - last) / 1000); last = t;
+    if (!S.ready && !S.running) continue;
+    S.fakeT += dt;
+    const ft = S.fakeT;
+    const cyc = Math.sin(ft * 1.5);
+    S.dy = Math.max(0, cyc) * 0.62 - (cyc < -0.75 ? 0.38 : 0);
+    S.x = Math.sin(ft * 0.4) * 0.55;
+    S.leanLane = nextLaneX(S.leanLane || 0, S.x);
+    S.pose = 1; S.fps = 30;
+    S.hands = [[0.5, 0.5], [0.5, 0.5]];
+    if (Math.floor(ft * 3) > Math.floor((ft - dt) * 3)) S.steps++;
+    if (Math.floor(ft / 2.4) > Math.floor((ft - dt) / 2.4)) { S.punches++; S.lastPunchHand = Math.floor(ft / 2.4) % 2; S.hands[S.lastPunchHand] = [0.5, 0.30]; }
+    paintBars();
+    sendPose();
+  }
 }
 
 // ---------------------------------------------------------------- controls
-$('startBtn').onclick = async () => {
-  if (!S.connected) { log('link the TV first…'); return; }
-  if (!S.detector && !MODE.fake) { log('still loading — watch the progress bar above…'); return; }
-  await calibrate();
-  send({ t: 'ready' });
-  log('calibrated — waiting for TV…');
+$('startBtn').onclick = () => {
+  if (MODE.fake) return;
+  if (!S.trackerReady) { if (S.setupFailed) { S.setupFailed = false; paintStartBtn(); setupTracker(); } return; }
+  if (!S.connected) { log('waiting for the TV link…'); return; }
+  if (S.running || S.calibPending || S.ready) return;
+  beginCalibration();
 };
-$('recalBtn').onclick = async () => { if (S.detector || MODE.fake) { await calibrate(); log('re-calibrated'); } };
-$('stopBtn').onclick = () => { S.running = false; send({ t: 'stop' }); };
-$('againBtn').onclick = () => { $('summary').classList.add('hidden'); $('gameUI').classList.remove('hidden'); send({ t: 'ready' }); };
+$('recalBtn').onclick = () => {
+  if (!(MODE.fake || S.trackerReady) || S.running || S.ready || S.calibPending) return;
+  if (MODE.fake) return;
+  beginCalibration();
+};
+$('stopBtn').onclick = () => { if (S.running) send({ t: 'stop' }); };
+$('againBtn').onclick = () => {
+  if (!S.connected) return;
+  $('summary').classList.add('hidden'); $('gameUI').classList.remove('hidden');
+  S.ready = true; S.wasReady = true; S.running = false; S.calibPending = false;
+  send({ t: 'ready' });
+  transient('READY ✓', 1000);
+  paintStartBtn();
+  log('ready — waiting for TV / other players…');
+};
 
 // ---------------------------------------------------------------- paint
-function paintBars() {
-  $('fillPose').style.transform = `scaleX(${S.pose ? 1 : 0})`;
-  $('fillSq').style.transform = `scaleX(${Math.min(1, Math.max(0, S.dy / 0.7))})`;
-  const cx = Math.min(1, Math.max(0, 0.5 + S.x * 0.8));
-  $('fillX').style.transform = `scaleX(${cx})`;
-  $('fillX').style.background = Math.abs(S.x) > 0.25 ? 'var(--acc)' : 'var(--acc2)';
-  $('numSq').textContent = S.dy.toFixed(2);
-  $('numX').textContent = S.x.toFixed(2);
-}
 function paintHud(m) {
-  if (typeof m.lat === 'number') $('latTxt').textContent = Math.round(m.lat) + ' ms';
   const you = m.you || {};
-  $('stSq').textContent = you.reps?.sq ?? 0;
-  $('stJp').textContent = you.reps?.jp ?? 0;
-  $('stSt').textContent = you.reps?.st ?? 0;
-  $('stPc').textContent = you.reps?.pc ?? 0;
-  $('stKcal').textContent = Math.round(you.kcal ?? 0);
+  $('stSq').textContent = (you.reps && you.reps.sq) || 0;
+  $('stJp').textContent = (you.reps && you.reps.jp) || 0;
+  $('stSt').textContent = (you.reps && you.reps.st) || 0;
+  $('stPc').textContent = (you.reps && you.reps.pc) || 0;
+  $('stKcal').textContent = Math.round(you.kcal || 0);
   if (you.timeLeft != null) {
-    $('roundLine').textContent = `ROUND ${you.timeLeft}s` + (you.n > 1 ? `  ·  RANK ${you.rank}/${you.n}` : '');
+    $('roundLine').textContent = 'ROUND ' + you.timeLeft + 's' + (you.n > 1 ? '  ·  RANK ' + you.rank + '/' + you.n : '');
+  } else if (you.time != null) {
+    $('roundLine').textContent = 'TIME ' + you.time + 's  ·  SCORE ' + (you.score || 0);
   }
 }
-function showSummary(m) {
-  $('gameUI').classList.add('hidden'); $('summary').classList.remove('hidden');
-  const you = m.you || {};
-  $('sumKcal').textContent = Math.round(you.kcal ?? m.kcal ?? 0) + ' kcal';
-  const lines = [];
-  if (you.rank) lines.push(`RANK ${you.rank}${m.podium ? ' of ' + Math.max(m.podium.length, you.rank) : ''} · ${you.score || 0} pts · ${you.time || 0}s`);
-  if (you.reps) lines.push(`${you.reps.sq} squats · ${you.reps.jp} jumps · ${you.reps.st} steps · ${you.reps.pc} punches`);
-  if (m.podium && m.podium.length > 1) lines.push('— PODIUM —', ...(m.podium || []).map((p, i) => `${['🥇','🥈','🥉'][i] || (i+1)+'.'} ${p.name} · ${p.kcal} kcal · ${p.score}`));
-  $('sumDetail').textContent = lines.join('\n');
+function paintRoster() {
+  if (S.running || $('gameUI').classList.contains('hidden')) return;
+  const names = S.roster.map((p) => p.name + (p.ready ? ' ✓' : '')).join(' · ');
+  $('roundLine').textContent = names ? 'LOBBY · ' + names : '\u00a0';
 }
-setInterval(() => { $('stFps').textContent = Math.round(S.fps); }, 500);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { S.dy = 0; S.x = 0; S.pose = 0; } });
+function showSummary(m) {
+  $('gameUI').classList.add('hidden');
+  $('summary').classList.remove('hidden');
+  const you = m.you || {};
+  $('sumKcal').textContent = Math.round(you.kcal != null ? you.kcal : (m.kcal || 0)) + ' kcal';
+  const lines = [];
+  if (you.rank) lines.push('RANK ' + you.rank + (m.podium ? ' of ' + Math.max(m.podium.length, you.rank) : '') + ' · ' + (you.score || 0) + ' pts · ' + (you.time || 0) + 's');
+  if (you.reps) lines.push(you.reps.sq + ' squats · ' + you.reps.jp + ' jumps · ' + you.reps.st + ' steps · ' + you.reps.pc + ' punches');
+  if (m.podium && m.podium.length > 1) {
+    lines.push('— PODIUM —');
+    (m.podium || []).forEach((p, i) => lines.push((['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + p.name + ' · ' + p.kcal + ' kcal · ' + p.score));
+  }
+  $('sumDetail').textContent = lines.join('\n');
+  paintStartBtn();
+}
+
+// idle overlay text (transient messages take priority)
+function paintIdleMsg() {
+  if (now() < S.msgUntil) return;
+  const trk = MODE.fake || S.trackerReady;
+  let t = '';
+  if (trk) {
+    if (S.calibPending) {
+      const n = S.calibSamples ? S.calibSamples.n : 0;
+      t = 'CALIBRATING ' + n + '/24\nSTAND STILL · FULL BODY IN FRAME';
+    } else if (S.running) t = '';
+    else if (S.ready) t = 'READY ✓\nWAITING FOR TV…';
+    else if (S.calib) t = 'READY\nPRESS START TO PLAY AGAIN';
+    else t = 'READY\nPRESS START, STAND STILL';
+  }
+  const el = $('bigmsg');
+  if (t) { if (el.textContent !== t) el.textContent = t; el.classList.remove('hidden'); }
+  else { el.textContent = ''; el.classList.add('hidden'); }
+}
+
+setInterval(() => {
+  // setup strip: elapsed seconds so a slow stage never looks frozen
+  if (!$('setupRow').classList.contains('hidden') && !S.setupFailed && S.setupBase) {
+    $('setupTxt').textContent = S.setupBase + ' · ' + Math.round((now() - S.setupStart) / 1000) + 's';
+  }
+  if (!$('gameUI').classList.contains('hidden')) {
+    $('stFps').textContent = Math.round(S.fps);
+    $('latTxt').textContent = S.link && S.link.rtt != null ? S.link.rtt + ' ms' : '—';
+    // if we came back from a summary/lobby reset and our local ready flag is stale, keep button right
+  }
+}, 500);
+setInterval(paintIdleMsg, 120);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { S.dy = 0; S.x = 0; S.pose = 0; S.leanLane = 0; }
+});
 
 // ---------------------------------------------------------------- go
-$('nameInput').value = S.name;
-if (window.isSecureContext === false) {
-  $('joinMsg').textContent = '⚠ no camera on insecure origins — open this page via https or localhost.';
-}
-initLink();
+paintStartBtn();
+registerSW();
+initPhone();
 </script>
 </body>
 </html>
