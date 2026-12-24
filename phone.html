@@ -113,6 +113,11 @@
       <canvas id="skel"></canvas>
       <div id="bigmsg" class="hidden"></div>
     </div>
+
+    <div id="setupRow" class="hidden">
+      <div id="setupTxt" style="font-size:11px; color:var(--acc2); text-align:center; margin-bottom:3px;">camera…</div>
+      <div class="track"><div class="fill" id="setupFill" style="background:var(--acc2)"></div></div>
+    </div>
     <div class="bars">
       <div class="lab">POSE</div><div class="track"><div class="fill" id="fillPose"></div></div><div class="num" id="numPose">0%</div>
       <div class="lab">SQUAT</div><div class="track"><div class="fill" id="fillSq" style="background:var(--acc)"></div></div><div class="num" id="numSq">0</div>
@@ -308,7 +313,9 @@ async function enterTracker() {
   $('gameUI').classList.remove('hidden');
   if (MODE.fake) { startLoop(); return; }                  // synthetic stream, no camera
   if (S.video && S.video.srcObject) { startLoop(); return; } // camera already live (relink)
+  $('startBtn').textContent = 'WAIT…';
   try {
+    setSetup('① camera…', 0.04);
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
       audio: false,
@@ -316,24 +323,65 @@ async function enterTracker() {
     const v = $('video'); v.srcObject = stream; S.video = v;
     await v.play();
     await waitVideo(v);
-    log('camera on · loading pose model…');
+    setSetup('① camera ✓', 0.10);
     if (!S.detector) {
+      setSetup('② pose model · one-time ~6 MB, cached forever', 0.12);
+      const t0 = performance.now();
       await tf.setBackend('webgl'); await tf.ready();
+      await prefetchModel((frac, txt) => setSetup(txt, 0.12 + frac * 0.83));
+      setSetup('③ starting model…', 0.97);
       S.detector = await poseDetection.createDetector(
         poseDetection.SupportedModels.MoveNet,
         { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
           modelUrl: 'models/movenet-lightning/model.json', enableSmoothing: true });
       await S.detector.estimatePoses(v);   // shader warm-up
+      if (performance.now() - t0 < 400) setSetup('② model cached ✓', 1);
     }
-    log('model ready · stand ~2 m back, full body in frame');
+    setTimeout(() => $('setupRow').classList.add('hidden'), 700);
+    $('startBtn').textContent = 'START';
+    log('ready · stand ~2 m back, full body in frame');
     requestWakeLock();
-    if (!S.calib) bigmsg('PRESS START\nTHEN STAND STILL');
+    bigmsg('READY\nPRESS START, STAND STILL');
     startLoop();
   } catch (err) {
     console.error(err);
     log('setup failed: ' + (err && err.message || err));
-    bigmsg(err && err.name === 'NotAllowedError' ? 'CAMERA PERMISSION\nDENIED' : 'SETUP FAILED');
+    setSetup('setup failed: ' + (err && err.message || err), 0);
+    bigmsg(err && err.name === 'NotAllowedError' ? 'CAMERA PERMISSION\nDENIED'
+      : /fetch|network|download/i.test(String(err && err.message)) ? 'MODEL DOWNLOAD FAILED\nneeds internet ONCE' : 'SETUP FAILED');
   }
+}
+
+/* stream the model files once with real progress — warms the SW/HTTP cache,
+ * so createDetector afterwards loads instantly and works offline forever */
+const MODEL_FILES = [
+  ['models/movenet-lightning/model.json', 168013],
+  ['models/movenet-lightning/group1-shard1of2.bin', 4194304],
+  ['models/movenet-lightning/group1-shard2of2.bin', 455912],
+];
+async function prefetchModel(onProgress) {
+  const total = MODEL_FILES.reduce((a, f) => a + f[1], 0);
+  let cum = 0;
+  for (const [file, size] of MODEL_FILES) {
+    const res = await fetch(file);
+    if (!res.ok) throw new Error('model download failed: ' + res.status);
+    const reader = res.body.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      onProgress(Math.min(0.99, (cum + got) / total),
+        `② pose model ${((cum + got) / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB · one-time only`);
+    }
+    cum += size;   // snap to true uncompressed total (fetch counts compressed bytes)
+  }
+  onProgress(1, '② pose model ✓');
+}
+function setSetup(txt, frac) {
+  $('setupRow').classList.remove('hidden');
+  $('setupTxt').textContent = txt;
+  $('setupFill').style.transform = `scaleX(${Math.max(0.02, Math.min(1, frac))})`;
 }
 function waitVideo(v) { return new Promise(r => { if (v.videoWidth) return r(); v.onloadedmetadata = () => r(); }); }
 
@@ -500,7 +548,7 @@ function calibrate() {
 // ---------------------------------------------------------------- controls
 $('startBtn').onclick = async () => {
   if (!S.connected) { log('link the TV first…'); return; }
-  if (!S.detector && !MODE.fake) { log('waiting for camera + model…'); return; }
+  if (!S.detector && !MODE.fake) { log('still loading — watch the progress bar above…'); return; }
   await calibrate();
   send({ t: 'ready' });
   log('calibrated — waiting for TV…');

@@ -182,7 +182,18 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-function uiStart() { if (WD.state === 'lobby' || WD.state === 'over' || WD.state === 'attract') startCountdown(); }
+function uiStart() {
+  if (WD.state === 'lobby' || WD.state === 'over' || WD.state === 'attract') {
+    const rem = remotePlayers();
+    if (rem.length && !rem.some((p) => p.lastPoseAt > 0)) {
+      // phone joined but its camera/model isn't streaming yet — don't start blind
+      WD.hint = { text: 'PHONE IS STILL SETTING UP', sub: 'wait for it to say READY, then press START there', until: performance.now() + 3000 };
+      beep(180, 0.15, 'triangle', 0.12);
+      return;
+    }
+    startCountdown();
+  }
+}
 function startCountdown() {
   WD.state = 'count'; WD.countN = 3; WD.countT = 0;
   $('linkCard').classList.add('hidden');
@@ -668,13 +679,23 @@ function drawHUD() {
   if (WD.state === 'run' && !isParty()) {
     const solo = remotePlayers()[0];
     if (solo && solo.present === 0 && performance.now() - solo.lastPoseAt > 600) {
-      ctx.font = FONT(u * 7);
-      ctx.fillStyle = '#ff5470';
-      ctx.fillText('GET IN FRAME', cx, cy);
+      const never = solo.lastPoseAt === 0;
+      ctx.font = FONT(never ? u * 5.4 : u * 7);
+      ctx.fillStyle = never ? '#19c8ff' : '#ff5470';
+      ctx.fillText(never ? 'WAITING FOR PHONE TRACKER' : 'GET IN FRAME', cx, cy);
       ctx.font = FONT(u * 2.8, 600);
       ctx.fillStyle = '#7a93a8';
-      ctx.fillText('stand back so the phone sees your whole body', cx, cy + u * 7);
+      ctx.fillText(never ? 'the phone is still setting up camera + model'
+        : 'stand back so the phone sees your whole body', cx, cy + u * 7);
     }
+  }
+  if (WD.hint && performance.now() < WD.hint.until) {
+    ctx.font = FONT(u * 5.4);
+    ctx.fillStyle = '#19c8ff';
+    ctx.fillText(WD.hint.text, cx, cy);
+    ctx.font = FONT(u * 2.8, 600);
+    ctx.fillStyle = '#7a93a8';
+    ctx.fillText(WD.hint.sub, cx, cy + u * 6);
   }
   if (WD.state === 'over') {
     ctx.fillStyle = 'rgba(4,8,12,.8)'; ctx.fillRect(0, 0, W, H);

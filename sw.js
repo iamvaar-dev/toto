@@ -4,17 +4,17 @@
  *   heavy assets      → cache-first (model + libs never re-download)               */
 'use strict';
 
-const VERSION = 'trail-v5';
+const VERSION = 'trail-v6';
 const IMMUTABLE = /^\/(?:vendor|models|icons)\//;   // pinned libs + model — cache forever
 const ASSETS = [
   './', 'index.html', 'tv.html', 'phone.html', 'shared.js',
   'manifest.json', 'tv-manifest.json', 'phone-manifest.json',
-  'vendor/tf.min.js', 'vendor/pose-detection.min.js', 'vendor/qrcode.js',
-  'vendor/jsQR.js', 'vendor/peerjs.min.js',
-  'models/movenet-lightning/model.json',
-  'models/movenet-lightning/group1-shard1of2.bin',
-  'models/movenet-lightning/group1-shard2of2.bin',
+  'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/peerjs.min.js',
+  'vendor/pose-detection.min.js', 'models/movenet-lightning/model.json',
   'icons/icon-192.png', 'icons/icon-512.png',
+  // tf.min.js + the 4.6 MB model bins are NOT precached — the phone page
+  // streams them once with a visible progress bar, and the fetch handler
+  // caches them for offline use. No double downloads on first run.
 ];
 
 self.addEventListener('install', (e) => {
